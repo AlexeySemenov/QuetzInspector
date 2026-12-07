@@ -1,0 +1,20 @@
+{
+    "name": "PD.QuetzInspector.OdinBridge",
+    "rootNamespace": "PD.QuetzInspector.OdinBridge",
+    "references": [
+        "GUID:e8eb0aeb135b45ea9a7cdbb41b49260e"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "ODIN_INSPECTOR"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

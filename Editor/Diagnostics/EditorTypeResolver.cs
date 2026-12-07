@@ -1,0 +1,78 @@
+using System;
+using System.Reflection;
+using PD.QuetzInspector.Editor.Utilities;
+using Object = UnityEngine.Object;
+
+namespace PD.QuetzInspector.Editor.Diagnostics
+{
+    /// <summary>
+    /// Names the editor type Unity would pick for an object or a type without creating it, because creating a project editor
+    /// runs its OnEnable and its side effects. Unity has no public lookup, so this calls the internal CustomEditorAttributes
+    /// queries and answers "unknown" when they change.
+    /// </summary>
+    internal static class EditorTypeResolver
+    {
+        public const string Unknown = "<unknown>";
+        public const string Default = "<default>";
+
+        private static readonly Type customEditorAttributes = typeof(UnityEditor.Editor).Assembly.GetType("UnityEditor.CustomEditorAttributes");
+
+        // 2022.3 takes a UnityEngine.Object, 6000.3 a System.Object.
+        private static readonly MethodInfo findForObject = FindLookup("FindCustomEditorType", typeof(Object));
+        private static readonly MethodInfo findForType = FindLookup("FindCustomEditorTypeByType", typeof(Type));
+
+        public static string Resolve(Object[] targets)
+        {
+            if (targets == null || targets.Length == 0 || targets[0] == null)
+            {
+                return Unknown;
+            }
+
+            return Invoke(findForObject, targets[0], targets.Length > 1);
+        }
+
+        public static string ResolveForType(Type type)
+        {
+            return type == null ? Unknown : Invoke(findForType, type, false);
+        }
+
+        private static string Invoke(MethodInfo lookup, object target, bool multiEdit)
+        {
+            if (lookup == null)
+            {
+                return Unknown;
+            }
+
+            try
+            {
+                Type editorType = lookup.Invoke(null, new[] { target, multiEdit }) as Type;
+                return editorType != null ? TypeNames.Format(editorType) : Default;
+            }
+            catch (Exception exception) when (exception is TargetInvocationException || exception is ArgumentException ||
+                exception is MemberAccessException)
+            {
+                return Unknown;
+            }
+        }
+
+        private static MethodInfo FindLookup(string name, Type argument)
+        {
+            if (customEditorAttributes == null)
+            {
+                return null;
+            }
+
+            foreach (MethodInfo method in customEditorAttributes.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
+            {
+                ParameterInfo[] parameters = method.GetParameters();
+                if (method.Name == name && parameters.Length == 2 && parameters[0].ParameterType.IsAssignableFrom(argument) &&
+                    parameters[1].ParameterType == typeof(bool) && method.ReturnType == typeof(Type))
+                {
+                    return method;
+                }
+            }
+
+            return null;
+        }
+    }
+}

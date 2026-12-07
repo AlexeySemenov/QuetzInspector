@@ -1,0 +1,187 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: be6e8e4067e04cb8a93db7a1501e057a, type: 3}
+  m_Name: QuetzFormsFixture
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzFormsFixture
+  minFloat: 0
+  minInt: 0
+  minDouble: 0
+  minEpsilon: 0
+  between: 0
+  maxFloat: 10
+  maxConst: 0
+  maxInt: 0
+  <AutoProperty>k__BackingField: 1
+  range01: {x: 0, y: 0}
+  rangeConst: {x: 0, y: 0}
+  overlaySuffix: 0
+  suffix: 0
+  required: {fileID: 0}
+  validated: 0
+  validatedByString: 0
+  infoPlain: 0
+  infoDollar: 0
+  infoExpression: 0
+  hasWarning: 0
+  errorMessage: 
+  assetOnly: {fileID: 0}
+  toggle: 1
+  kind: 0
+  shownByName: 0
+  shownByString: 0
+  shownByValue: 0
+  shownByStringValue: 0
+  hiddenByName: 0
+  hiddenByString: 0
+  enabledByName: 0
+  enabledInPlayMode: 0
+  disabledByName: 0
+  readOnly: 0
+  readOnlyList: 0100000002000000
+  labelled: 0
+  noLabel: 
+  first: 0
+  <FirstAutoProperty>k__BackingField: 0
+  multiLine: 
+  toggles: 0
+  flags: 0
+  halfLeft: 0
+  halfRight: 0
+  rowA: 0
+  rowB: 0
+  columnLeft: 0
+  columnRight: 0
+  boxed: 0
+  inlineValue:
+    Amount: 0
+    Kind: 0
+  inlineRow:
+    Count: 0
+    Name: 
+  noPaging: 000000000000000000000000
+  indexed: 040000000500000006000000
+  titled:
+  - Count: 0
+    Name: Row 0
+  - Count: 1
+    Name: Row 1
+  - Count: 2
+    Name: Row 2
+  custom:
+  - Count: 0
+    Name: Item 0
+  - Count: 1
+    Name: Item 1
+  - Count: 2
+    Name: Item 2
+  returned:
+  - Count: 0
+    Name: Item 0
+  - Count: 1
+    Name: Item 1
+  fixedList: 09000000
+  copies:
+  - Count: 0
+    Name: Row 0
+  - Count: 1
+    Name: Row 1
+  colored: 010000000200000003000000
+  table:
+  - Count: 0
+    Name: Item 0
+  - Count: 1
+    Name: Item 1
+  - Count: 2
+    Name: Item 2
+  searchable:
+  - Count: 0
+    Name: Item 0
+  - Count: 1
+    Name: Item 1
+  - Count: 2
+    Name: Item 2
+  - Count: 3
+    Name: Item 3
+  - Count: 4
+    Name: Item 4
+  - Count: 5
+    Name: Item 5
+  - Count: 6
+    Name: Item 6
+  - Count: 7
+    Name: Item 7
+  - Count: 8
+    Name: Item 8
+  - Count: 9
+    Name: Item 9
+  - Count: 10
+    Name: Item 10
+  - Count: 11
+    Name: Item 11
+  - Count: 12
+    Name: Item 12
+  - Count: 13
+    Name: Item 13
+  - Count: 14
+    Name: Item 14
+  - Count: 15
+    Name: Item 15
+  - Count: 16
+    Name: Item 16
+  - Count: 17
+    Name: Item 17
+  - Count: 18
+    Name: Item 18
+  - Count: 19
+    Name: Item 19
+  polymorphic:
+  - rid: 1698761031334756449
+  single:
+    rid: 1698761031334756450
+  plainReference:
+    Count: 0
+    Name: 
+  inlined: {fileID: 11400000, guid: 3f224b5deb5cc814b9e61bae80418123, type: 2}
+  hiddenFields:
+  - {fileID: 11400000, guid: 3f224b5deb5cc814b9e61bae80418123, type: 2}
+  - {fileID: 11400000, guid: 3ca046b4ae40fdf4ebe99b687855baca, type: 2}
+  foldout: {fileID: 11400000, guid: 3ca046b4ae40fdf4ebe99b687855baca, type: 2}
+  previewRight: {fileID: 0}
+  previewLeft: {fileID: 0}
+  previewTall: {fileID: 0}
+  previewInt: {fileID: 0}
+  <PreviewAutoProperty>k__BackingField: {fileID: 0}
+  selected: {fileID: 0}
+  dropdown: 0
+  typedDropdown: 
+  watched: 0
+  watchedDeep:
+    Count: 0
+    Name: 
+  watchedList:
+  - Count: 0
+    Name: Row 0
+  - Count: 1
+    Name: Row 1
+  references:
+    version: 2
+    RefIds:
+    - rid: 1698761031334756449
+      type: {class: QuetzFormsFixture/PolymorphicA, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        Value: 0.5
+        Limit: 1
+    - rid: 1698761031334756450
+      type: {class: QuetzFormsFixture/PolymorphicA, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        Value: 0
+        Limit: 1

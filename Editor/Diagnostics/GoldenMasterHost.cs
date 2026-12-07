@@ -1,0 +1,279 @@
+using System;
+using System.Collections.Generic;
+using UnityEditor;
+using UnityEngine;
+
+namespace PD.QuetzInspector.Editor.Diagnostics
+{
+    /// <summary>One GUI frame a dump job asks for: <see cref="Draw"/> runs in the host's Layout and Repaint passes.</summary>
+    internal sealed class GoldenMasterFrame
+    {
+        public Action Draw;
+        public Exception Error;
+        public bool TimedOut;
+    }
+
+    /// <summary>
+    /// A fixed-width utility window that drives a dump job. The job is advanced from EditorApplication.update, outside any GUI
+    /// pass; when it yields a frame, the window draws it in one Layout and one Repaint inside the inspector's default margins,
+    /// then the job resumes and reads the rects the Repaint produced. Both dumpers use it, so their geometry is comparable.
+    /// While a job runs, assembly reloads and auto-refresh are held back, and play mode, a reload or quitting the editor
+    /// cancels the job so that its cleanup always runs.
+    /// </summary>
+    internal sealed class GoldenMasterHost : EditorWindow
+    {
+        public const float InspectorWidth = 450f;
+        private const float WindowHeight = 640f;
+        private const float AreaHeight = 100000f;
+        private const double FrameTimeoutSeconds = 30d;
+
+        private static GoldenMasterHost active;
+
+        private IEnumerator<GoldenMasterFrame> job;
+        private Action<bool> onFinished;
+        private GoldenMasterFrame pending;
+        private double pendingSince;
+        private bool pendingLaidOut;
+        private bool pendingRepainted;
+        private string progressInfo = string.Empty;
+        private float progress;
+        private bool cancelRequested;
+        private bool locked;
+
+        public static bool IsRunning => active != null;
+
+        public static bool IsCancelRequested => active != null && active.cancelRequested;
+
+        /// <summary>Starts <paramref name="dumpJob"/>; <paramref name="finished"/> receives false when it failed or was cancelled.</summary>
+        public static bool Run(string title, IEnumerator<GoldenMasterFrame> dumpJob, Action<bool> finished)
+        {
+            if (active != null)
+            {
+                Debug.LogError("[Quetz] A golden-master dump is already running.");
+                return false;
+            }
+
+            GoldenMasterHost window = CreateInstance<GoldenMasterHost>();
+            window.titleContent = new GUIContent(title);
+            window.job = dumpJob;
+            window.onFinished = finished;
+            window.minSize = new Vector2(InspectorWidth, WindowHeight);
+            window.maxSize = new Vector2(InspectorWidth, WindowHeight);
+            window.ShowUtility();
+            window.position = new Rect(60f, 60f, InspectorWidth, WindowHeight);
+            active = window;
+            window.Lock();
+            return true;
+        }
+
+        /// <summary>Called by the running job between frames to update the progress bar.</summary>
+        public static void ReportProgress(string info, float value)
+        {
+            if (active != null)
+            {
+                active.progressInfo = info;
+                active.progress = value;
+            }
+        }
+
+        private void Lock()
+        {
+            locked = true;
+            EditorApplication.LockReloadAssemblies();
+            AssetDatabase.DisallowAutoRefresh();
+            EditorApplication.update += Tick;
+            AssemblyReloadEvents.beforeAssemblyReload += CancelNow;
+            EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+            EditorApplication.quitting += CancelNow;
+        }
+
+        private void Unlock()
+        {
+            if (!locked)
+            {
+                return;
+            }
+
+            locked = false;
+            EditorApplication.update -= Tick;
+            AssemblyReloadEvents.beforeAssemblyReload -= CancelNow;
+            EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+            EditorApplication.quitting -= CancelNow;
+            AssetDatabase.AllowAutoRefresh();
+            EditorApplication.UnlockReloadAssemblies();
+        }
+
+        private void Tick()
+        {
+            if (EditorUtility.DisplayCancelableProgressBar(titleContent.text, progressInfo, progress))
+            {
+                cancelRequested = true;
+            }
+
+            if (pending != null)
+            {
+                if (!pendingRepainted)
+                {
+                    if (EditorApplication.timeSinceStartup - pendingSince < FrameTimeoutSeconds && !cancelRequested)
+                    {
+                        Repaint();
+                        return;
+                    }
+
+                    pending.TimedOut = !cancelRequested;
+                }
+
+                pending = null;
+            }
+
+            bool hasNext;
+            try
+            {
+                hasNext = job.MoveNext();
+            }
+            catch (Exception exception)
+            {
+                // The dump job is diagnostics code; a failure ends the dump but must not leave the host running.
+                Debug.LogException(exception);
+                Finish(false, true);
+                return;
+            }
+
+            if (!hasNext)
+            {
+                Finish(!cancelRequested, true);
+                return;
+            }
+
+            pending = job.Current;
+            pendingSince = EditorApplication.timeSinceStartup;
+            pendingLaidOut = false;
+            pendingRepainted = false;
+            if (pending != null)
+            {
+                Repaint();
+            }
+        }
+
+        private void OnGUI()
+        {
+            EventType eventType = Event.current.type;
+            if (pending == null || pendingRepainted || (eventType != EventType.Layout && eventType != EventType.Repaint))
+            {
+                return;
+            }
+
+            if (eventType == EventType.Repaint && !pendingLaidOut)
+            {
+                return;
+            }
+
+            float labelWidth = EditorGUIUtility.labelWidth;
+            bool hierarchyMode = EditorGUIUtility.hierarchyMode;
+            bool wideMode = EditorGUIUtility.wideMode;
+            bool completed = false;
+            EditorGUIUtility.labelWidth = 0f;
+            EditorGUIUtility.hierarchyMode = true;
+            EditorGUIUtility.wideMode = InspectorWidth > 330f;
+            try
+            {
+                GUILayout.BeginArea(new Rect(0f, 0f, InspectorWidth, AreaHeight));
+                EditorGUILayout.BeginVertical(EditorStyles.inspectorDefaultMargins);
+                pending.Draw();
+                EditorGUILayout.EndVertical();
+                GUILayout.EndArea();
+                completed = true;
+            }
+            catch (Exception exception) when (!(exception is ExitGUIException))
+            {
+                // A drawer failure is recorded on the entry and the dump goes on with the next one.
+                pending.Error = exception;
+            }
+            finally
+            {
+                EditorGUIUtility.labelWidth = labelWidth;
+                EditorGUIUtility.hierarchyMode = hierarchyMode;
+                EditorGUIUtility.wideMode = wideMode;
+            }
+
+            if (!completed)
+            {
+                if (pending.Error != null)
+                {
+                    // The drawer left layout groups open; end this event so Unity resets its GUI stacks.
+                    pendingLaidOut = true;
+                    pendingRepainted = true;
+                    GUIUtility.ExitGUI();
+                }
+
+                return;
+            }
+
+            if (eventType == EventType.Layout)
+            {
+                pendingLaidOut = true;
+            }
+            else
+            {
+                pendingRepainted = true;
+            }
+        }
+
+        private void OnPlayModeStateChanged(PlayModeStateChange change)
+        {
+            if (change == PlayModeStateChange.ExitingEditMode)
+            {
+                Debug.LogWarning("[Quetz] Entering play mode cancelled the golden-master dump.");
+                CancelNow();
+            }
+        }
+
+        private void CancelNow()
+        {
+            if (active == this)
+            {
+                cancelRequested = true;
+                Finish(false, false);
+            }
+        }
+
+        private void Finish(bool succeeded, bool closeWindow)
+        {
+            Unlock();
+            EditorUtility.ClearProgressBar();
+            IEnumerator<GoldenMasterFrame> finishedJob = job;
+            job = null;
+            pending = null;
+            active = null;
+            Action<bool> callback = onFinished;
+            onFinished = null;
+            try
+            {
+                finishedJob?.Dispose();
+            }
+            catch (Exception exception)
+            {
+                // Disposing runs the job's cleanup; a failure there is reported, and the host still shuts down.
+                Debug.LogException(exception);
+                succeeded = false;
+            }
+
+            if (closeWindow)
+            {
+                Close();
+            }
+
+            callback?.Invoke(succeeded);
+        }
+
+        private void OnDisable()
+        {
+            CancelNow();
+        }
+
+        private void OnDestroy()
+        {
+            CancelNow();
+        }
+    }
+}

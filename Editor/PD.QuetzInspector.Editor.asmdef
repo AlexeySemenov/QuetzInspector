@@ -1,0 +1,18 @@
+{
+    "name": "PD.QuetzInspector.Editor",
+    "rootNamespace": "PD.QuetzInspector.Editor",
+    "references": [
+        "GUID:10249b7f38bd4f4bbe69660836d40782"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "UNITY_EDITOR"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
