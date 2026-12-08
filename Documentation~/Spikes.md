@@ -1,0 +1,87 @@
+# Migration spikes
+
+Phase 0 tested the assumptions behind the migration wizard before any of it was written. The spikes ran on 2026-12-08
+on Windows 11, under Unity 6000.3.20f1 and 2022.3.62f2, with Odin Inspector 3.3.1.13. The Odin copy on 6000.3 had
+no Odin Validator. The copy on 2022.3 had Odin Validator installed and Editor Only Mode on. Each result names the
+Unity versions it was seen on. Where only one version is named, the other was not run.
+
+## How
+
+- Each Unity version got its own throwaway project, holding:
+  - a copy of a project's `Assets/Plugins/Sirenix` with its `.meta` files, plus the Unity packages Odin's modules need;
+  - this package, exported from `main`;
+  - a few scripts that use Odin: an attribute user, a custom `OdinEditor`, and a field under `#if ODIN_INSPECTOR`.
+- A probe stood in for the wizard. It is an Editor asmdef in a local package, and like the wizard's, its references
+  list names only this package's assemblies. `overrideReferences` is off, so it still compiles against every
+  auto-referenced precompiled DLL, Sirenix's included, while those exist.
+  - On every domain load it records what is loaded: `Assembly-CSharp`, the Quetz and Sirenix assemblies, Safe Mode,
+    the compile state and the defines of every build target.
+  - It takes commands from a file, so a running editor can be driven from outside.
+- Interactive editors were started from the command line, driven through that file, then told to quit. Batch runs
+  passed a single command with `-executeMethod`. One run never loaded the probe and was killed.
+- Most runs started from a committed state of the project. A few started from the state the previous run left behind,
+  or from a committed state with one file added. The run logs name the state.
+
+## Results
+
+| # | Question | Observed | 6000.3 | 2022.3 |
+|---|---|---|---|---|
+| 1 | Can a running editor delete `Assets/Plugins/Sirenix` while it has the DLLs loaded? | Yes. `AssetDatabase.DeleteAsset` on the folder returned true in about 0.1 s, and `Sirenix.meta` went with it. Windows did not lock the DLLs. | yes | yes |
+| 2 | Does one reload after deleting the folder and the defines leave a clean domain? | Yes, provided the project code already compiles without Odin. One recompile ran with no errors. Afterwards no `Sirenix.*` assembly was loaded and no `ODIN_*` define was set. The package's runtime and editor assemblies stayed loaded, and the bridge assembly that needs `ODIN_INSPECTOR` dropped out. | yes | yes |
+| 3 | Does Odin put its defines back? | On its first load, Odin added its symbols to Standalone, the active build target, and to no other target. No run had another target active. When the defines were removed and the DLLs kept, Odin added them back during the next domain load. The recompile this triggered loaded a domain with them about 5 s later. When the folder and the defines were removed in one call, no `ODIN_*` define came back in the following 25 s. | yes | first load; one call |
+| 4 | Can Odin code still in memory recreate files after the folder is deleted? | Yes, in the window between the delete and the domain reload, and for as long as the reload is withheld. On 2022.3, Odin Validator recreated `Odin Validator/Editor/Config/GlobalValidationConfig.asset` and `Profiles/Main Profile.asset` with their old GUIDs before the reload, and the files survived a clean reload. On 6000.3 the project failed to compile and kept the old domain, and Odin recreated `Odin Inspector/Config/Editor/OdinModuleConfig.asset`. After a clean reload on 6000.3 nothing came back, but that copy had no Validator. On 2022.3, a second delete after the reload removed the recreated files, and they did not return in the following 30 s. | when the reload is withheld | before the reload |
+| 5 | Can the defines be removed on every build target? | Yes. Each target's list kept its other symbols, in their order. The probe enumerated the non-obsolete `BuildTargetGroup` values through `NamedBuildTarget.FromBuildTargetGroup`, plus `NamedBuildTarget.Server`. That reached every target that had defines, with no exception. No run put defines on Server. The static `NamedBuildTarget` properties include `Stadia`, and on 6000.3 `PlayerSettings.GetScriptingDefineSymbols` throws `ArgumentException` for it. Removing every symbol that starts with `ODIN_` also covers `ODIN_INSPECTOR_EDITOR_ONLY` and `ODIN_VALIDATOR*`. | 4 targets | 3 targets |
+| 6 | When do the new defines reach `ProjectSettings.asset` on disk? | On 6000.3, only when the project is saved or the editor quits. `AssetDatabase.SaveAssetIfDirty` on the `PlayerSettings` object did not write the file, but `AssetDatabase.SaveAssets` did. It was called while `PlayerSettings` was the only dirty object under `Assets/`, `Packages/` or `ProjectSettings/`, and it wrote no other file. On 2022.3 the file was rewritten about 0.1 s after the defines changed, still in the old domain, right after Odin Validator recreated its config. It was probably a save made by Validator. 2022.3 without Validator was not tested. | save needed | written before the reload, probably by Validator |
+| 7 | Where else does `[InitializeOnLoad]` code run? | Also in asset import worker processes, with `Application.isBatchMode` true and settings that can be stale. | yes | not observed |
+| 8 | What happens when the project fails to compile in a running editor? | The domain is not reloaded. The old domain, with the probe already loaded, kept running and took commands. A newer version of the probe compiled but was not loaded while other assemblies failed, which was seen once. Loading it in the same editor after the errors were fixed was not observed. | yes | not run |
+| 9 | What happens when an editor opens a project that fails to compile? | Unity's documentation says the editor offers Safe Mode (Enter Safe Mode / Ignore / Quit), and that Safe Mode runs no code from the project or its packages. If so, the wizard cannot run there. Started with `-ignorecompilererrors`, an interactive editor compiled, logged nothing more, never loaded the probe and was still waiting 5 minutes later. That fits the dialog, which was not looked at. | stopped after compiling | not run |
+| 10 | Does `-batchmode -executeMethod` work on a project that fails to compile? | Without `-ignorecompilererrors`, the editor exits with code 1 before the method runs. With it, the package's runtime and editor assemblies and the probe's assembly were loaded and the method ran. `Assembly-CSharp` was not loaded. The probe did not check other assemblies. On 6000.3 this was seen in two cases: a project whose Sirenix folder had been deleted while its code still used Odin, and a migrated project with a file from a branch older than the migration. On 2022.3 only the second case was run. | both cases | migrated case |
+| 11 | Does the package compile on both versions? | Yes. The runtime, editor and bridge assemblies compiled with no error and no warning. | yes | yes |
+
+## What the wizard does because of this
+
+- **Removal step.**
+  - In one editor call, it deletes `Assets/Plugins/Sirenix` and every `ODIN_*` define on every build target (results
+    1–3, 5). The call is wrapped in one `StartAssetEditing`/`StopAssetEditing` pair, as the probe's was.
+  - After the reload, it checks that no `Sirenix.*` assembly is loaded.
+  - If anything has come back under `Assets/Plugins/Sirenix`, it deletes the folder again (result 4).
+  - If the project does not compile at that point, it stops: Odin is then still in memory (results 4, 8).
+- **Saving the settings.**
+  - The wizard counts the dirty persistent objects under `Assets/`, `Packages/` and `ProjectSettings/`.
+  - If `PlayerSettings` is the only one, it calls `AssetDatabase.SaveAssets` (result 6, 6000.3). Otherwise it stops and
+    names the dirty objects.
+  - Apart from this one save, the wizard never saves or reserializes assets.
+- **Resuming after a reload.** The resume code returns at once in an asset import worker
+  (`AssetDatabase.IsAssetImportWorkerProcess()`, result 7).
+- **Projects that do not compile.** This happens when a branch older than the migration is merged.
+  - In an editor that is already open, the wizard that is already loaded keeps running and takes commands (result 8,
+    seen on 6000.3 only).
+  - According to Unity's documentation, a cold start that enters Safe Mode cannot run it (result 9). Whether the
+    dialog's Ignore button loads it is still open (below).
+  - The way back is the command line with `-ignorecompilererrors` (result 10). There the wizard can run only the steps
+    that do not need `Assembly-CSharp`. Analysis, the code rewrite and the trace scan are designed to be such steps; the
+    spikes ran only the probe.
+- **Build profiles (6000.3).** These points come from Unity's reference source and documentation and were not
+  exercised here:
+  - `PlayerSettings.SetScriptingDefineSymbols` also writes the active build profile's player settings override, if
+    the profile has one.
+  - A profile also has its own `scriptingDefines`.
+  - No public API writes an inactive profile's override.
+
+  The analysis step therefore lists every build profile asset that has an `ODIN_*` define, in its `scriptingDefines`
+  or in its player settings override, and stops on one. Clearing such a define would mean saving the profile asset,
+  and an inactive profile's override has no public writer. None of the projects this package targets has such a
+  profile.
+
+## Left for a person
+
+- **The Safe Mode dialog.** Open a project that fails to compile, on Unity 6000.3 and on 2022.3, and try the buttons:
+  - **Ignore:** is the wizard's menu there, and which assemblies are loaded: the last ones that compiled, or none?
+  - **Enter Safe Mode:** confirm that the wizard's menu is absent.
+- **Build profiles (6000.3).** Give an active and an inactive build profile `ODIN_*` defines. Check what
+  `SetScriptingDefineSymbols` writes, and that the analysis step stops.
+- **Gaps in the runs above:**
+  - the live-session case on 2022.3 (result 8);
+  - import workers on 2022.3 (result 7);
+  - settings saving on 2022.3 without Odin Validator (result 6);
+  - Odin Validator on 6000.3 (result 4).
