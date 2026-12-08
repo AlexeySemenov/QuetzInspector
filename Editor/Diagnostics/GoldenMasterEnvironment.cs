@@ -45,13 +45,27 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         /// </summary>
         public static string DefaultOutputPath(GoldenMasterHeader header, string suffix)
         {
+            return UniqueOutputPath(OutputFolder, OutputStem(header) + suffix, ".jsonl.gz");
+        }
+
+        /// <summary>The name every output of a run starts with: &lt;tool&gt;-&lt;project&gt;-&lt;commit&gt;[-dirty].</summary>
+        public static string OutputStem(GoldenMasterHeader header)
+        {
             string commit = string.IsNullOrEmpty(header.commit) ? "nogit" : header.commit.Substring(0, Math.Min(10, header.commit.Length));
-            string stem = $"{header.tool}-{header.project}-{commit}{(header.workingTreeDirty ? "-dirty" : string.Empty)}{suffix}";
-            string folder = Path.Combine(ProjectRoot, OutputFolder);
-            string path = Path.Combine(folder, stem + ".jsonl.gz");
-            for (int number = 2; File.Exists(path); number++)
+            return $"{header.tool}-{header.project}-{commit}{(header.workingTreeDirty ? "-dirty" : string.Empty)}";
+        }
+
+        /// <summary>
+        /// &lt;folder&gt;/&lt;stem&gt;&lt;extension&gt; under the project root, or &lt;stem&gt;-&lt;n&gt;&lt;extension&gt; with the next free number when a file
+        /// or folder of that name exists: an output is never overwritten.
+        /// </summary>
+        public static string UniqueOutputPath(string folder, string stem, string extension)
+        {
+            string root = Path.Combine(ProjectRoot, folder);
+            string path = Path.Combine(root, stem + extension);
+            for (int number = 2; File.Exists(path) || Directory.Exists(path); number++)
             {
-                path = Path.Combine(folder, $"{stem}-{number.ToString(CultureInfo.InvariantCulture)}.jsonl.gz");
+                path = Path.Combine(root, $"{stem}-{number.ToString(CultureInfo.InvariantCulture)}{extension}");
             }
 
             return path.Replace('\\', '/');
@@ -100,7 +114,13 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
             if (GoldenMasterHost.IsRunning)
             {
-                Debug.LogError("[Quetz] A golden-master dump is already running.");
+                Debug.LogError("[Quetz] A golden-master dump or a baseline is already running.");
+                return false;
+            }
+
+            if (BaselineReloads.IsRunning)
+            {
+                Debug.LogError("[Quetz] A domain-reload baseline is running; wait for it to finish.");
                 return false;
             }
 

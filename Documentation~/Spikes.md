@@ -1,7 +1,7 @@
 # Phase 0 spikes
 
-Phase 0 tested two sets of assumptions before any code that rests on them was written: those behind the migration
-wizard, and the Unity internals the inspector core reads. The spikes ran on 2026-12-08 on Windows 11, under Unity
+Phase 0 tested three sets of assumptions before any code that rests on them was written: those behind the migration
+wizard, the Unity internals the inspector core reads, and the measurements the performance baseline takes. The spikes ran on 2026-12-08 on Windows 11, under Unity
 6000.3.20f1 and 2022.3.62f2. Each result names the Unity versions it was seen on. Where only one version is named, the
 other was not run.
 
@@ -124,3 +124,37 @@ It ran in batch mode.
 - Before handing a property to Unity, it checks by public reflection that the drawer can draw in IMGUI (R3).
 - If any member is missing, it logs once and falls back to drawing with Quetz's own drawers.
 - The activation design stands: the fallback editors take only the types that have no other editor (R4).
+
+## Baseline measurement
+
+The baseline ([Baseline.md](Baseline.md)) times the inspector, counts its allocations and pictures it, all inside an
+editor window. These runs used the same two throwaway projects. The probe got two more commands:
+
+- One opens a 450-point utility window. It draws an editor and 120 labelled rows in it, reads the pixels back, sends it
+  a key event, and times its GUI passes.
+- The other makes known allocations inside the window's Repaint, on chosen frames, and reads every candidate counter
+  around them.
+
+Both ran in an interactive editor that was not in front.
+
+### Results
+
+| # | Question | Observed | 6000.3 | 2022.3 |
+|---|---|---|---|---|
+| M1 | Can a window read back what it drew? | Yes. `Texture2D.ReadPixels` over `Screen.width` × `Screen.height`, called during the window's own Repaint with `RenderTexture.active` null, returned the window's drawn content the right way up, at 1 px per point. The editor was not in front. `InternalEditorUtility.ReadScreenPixel` over the same rectangle returned another application's window that covered it. | yes | yes |
+| M2 | Does content drawn at a scroll offset line up? | Yes. A frame drawn with its area moved up by 600 points showed the rows that start 600 points down. Later, 450 × 2753 px pictures stitched from such pieces had no seams. | yes | yes |
+| M3 | Is `EditorWindow.SendEvent` synchronous? | Yes. Called from `EditorApplication.update` with a KeyDown, the window's `OnGUI` received a Layout and the KeyDown before `SendEvent` returned. It returned false. | yes | yes |
+| M4 | Does `System.GC.GetAllocatedBytesForCurrentThread` count allocations? | No. It answered 0 around a 100,000-byte array and around a list of 1000 ints. | yes | yes |
+| M5 | What does count them? | The profiler counters "GC Allocated In Frame" and "GC Allocation In Frame Count" (`ProfilerRecorder`, category Memory). They work without the Profiler window, and their `CurrentValue` grows live within a frame. Read around a span, they gave 286 bytes and 2 allocations for a 100-character string, 6944 bytes and 105 allocations for 100 `byte[16]`, and 4,194,336 bytes and 1 allocation for a 4 MB array. Both versions gave the same numbers. `Profiler.GetMonoUsedSizeLong` and `GC.GetTotalMemory` move only in 4 KB blocks and read 0 for small allocations. A collection inside the span makes them read low. The `GC.Alloc` marker recorders report time and count, not bytes. | yes | yes |
+| M6 | How often does an unfocused window repaint when asked? | About every 1.5 ms on 6000.3 and every 2.4 ms on 2022.3, from one Repaint to the next. | yes | yes |
+| M7 | Does the editor log carry Unity's reload breakdown? | Yes. Every domain reload writes a `Domain Reload Profiling: <n>ms` line, followed by tab-indented steps such as `ProcessInitializeOnLoadAttributes (<n>ms)`. The format is the same on both versions. | yes | yes |
+
+### What the baseline does because of this
+
+- **Pictures.** It reads each picture back with `ReadPixels` during the Repaint that drew it, never from the screen
+  (M1). Content taller than the window is drawn moved up one window at a time and stitched (M2).
+- **Edit cycles.** It sends the keystroke with `SendEvent` and draws the Layout and KeyDown that arrive before the call
+  returns (M3).
+- **Allocations.** It counts them with the two profiler counters, read around each GUI pass (M4, M5). A counter that
+  goes backwards means the frame ended inside the span, and that span's allocations are dropped.
+- **Domain reloads.** It reads Unity's breakdown for each reload from the editor log (M7).

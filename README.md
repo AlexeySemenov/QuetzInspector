@@ -11,8 +11,9 @@ What works today:
   [`Documentation~/API.md`](Documentation~/API.md) and compiles on Unity 2022.3 and 6000.3 with C# 9.
 - The editor API types, compile-ready.
 - The fallback editors.
-
 - The Odin golden-master dumper, which records what Odin draws so the Quetz inspector can be compared with it.
+- The Odin performance baseline and screenshot gallery, which record what Odin's drawing costs and looks like
+  ([`Documentation~/Baseline.md`](Documentation~/Baseline.md)).
 
 What is not there yet:
 
@@ -36,7 +37,7 @@ on when Odin and its define are removed.
 |---|---|---|
 | `Runtime/` | `PD.QuetzInspector` | Attributes and support types; all platforms, stripped from players by `[Conditional("UNITY_EDITOR")]` |
 | `Editor/` | `PD.QuetzInspector.Editor` | Editors, drawers and IMGUI helpers; all platforms with `defineConstraints: UNITY_EDITOR`, because runtime files call it under `#if UNITY_EDITOR` |
-| `OdinBridge/` | `PD.QuetzInspector.OdinBridge` | Odin golden-master dumper and drawer-settings survey; Editor only, compiled while `ODIN_INSPECTOR` is defined (see `Documentation~/GoldenMaster.md`) |
+| `OdinBridge/` | `PD.QuetzInspector.OdinBridge` | Odin golden-master dumper, drawer-settings survey, performance baseline and gallery; Editor only, compiled while `ODIN_INSPECTOR` is defined (see `Documentation~/GoldenMaster.md` and `Documentation~/Baseline.md`) |
 | `Samples~/ParityFixtures` | — | One asset per supported form; compiles with Odin and with Quetz |
 | `Documentation~/` | — | The frozen API and design notes |
 

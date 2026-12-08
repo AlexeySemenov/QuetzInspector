@@ -44,8 +44,8 @@ number.
 
 ### What a dump touches, and what it puts back
 
-- **Starting.** A dump refuses to start while a loaded scene has unsaved changes, or during play mode, compilation or
-  an import. A dump must not record unsaved edits.
+- **Starting.** A dump refuses to start while a loaded scene has unsaved changes, during play mode, compilation or an
+  import, or while a baseline runs ([Baseline.md](Baseline.md)). A dump must not record unsaved edits.
 - **While running.**
   - Assembly reloads and auto-refresh are held back.
   - Any of these cancels the dump, so that its cleanup still runs:

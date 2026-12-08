@@ -11,6 +11,24 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         public Action Draw;
         public Exception Error;
         public bool TimedOut;
+
+        /// <summary>How far the content is scrolled up, in points, so a picture taller than the window is read in pieces.</summary>
+        public float ScrollY;
+
+        /// <summary>
+        /// An event delivered with SendEvent before the frame's Layout and Repaint. Unity runs a Layout and then the event before
+        /// SendEvent returns, and <see cref="Draw"/> runs in both.
+        /// </summary>
+        public Event SendFirst;
+
+        /// <summary>Runs in the GUI pass of <see cref="SendFirst"/>, after drawing it.</summary>
+        public Action AfterEvent;
+
+        /// <summary>Runs in the Repaint pass after drawing, while the window's pixels are still current.</summary>
+        public Action AfterRepaint;
+
+        /// <summary>The height of the drawn content inside the inspector margins, set by the Repaint.</summary>
+        public float ContentHeight;
     }
 
     /// <summary>
@@ -35,6 +53,8 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         private double pendingSince;
         private bool pendingLaidOut;
         private bool pendingRepainted;
+        private bool pendingEventSent;
+        private bool pendingEventDone;
         private string progressInfo = string.Empty;
         private float progress;
         private bool cancelRequested;
@@ -116,6 +136,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 {
                     if (EditorApplication.timeSinceStartup - pendingSince < FrameTimeoutSeconds && !cancelRequested)
                     {
+                        DeliverPendingEvent();
                         Repaint();
                         return;
                     }
@@ -149,21 +170,42 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             pendingSince = EditorApplication.timeSinceStartup;
             pendingLaidOut = false;
             pendingRepainted = false;
+            pendingEventSent = false;
+            pendingEventDone = false;
             if (pending != null)
             {
+                DeliverPendingEvent();
                 Repaint();
             }
+        }
+
+        private void DeliverPendingEvent()
+        {
+            if (pending == null || pending.SendFirst == null || pendingEventSent)
+            {
+                return;
+            }
+
+            pendingEventSent = true;
+            SendEvent(pending.SendFirst);
         }
 
         private void OnGUI()
         {
             EventType eventType = Event.current.type;
-            if (pending == null || pendingRepainted || (eventType != EventType.Layout && eventType != EventType.Repaint))
+            if (pending == null || pendingRepainted)
             {
                 return;
             }
 
-            if (eventType == EventType.Repaint && !pendingLaidOut)
+            bool waitsForEvent = pending.SendFirst != null && !pendingEventDone;
+            bool isSentEvent = waitsForEvent && pendingEventSent && eventType == pending.SendFirst.type;
+            if (eventType != EventType.Layout && eventType != EventType.Repaint && !isSentEvent)
+            {
+                return;
+            }
+
+            if (eventType == EventType.Repaint && (!pendingLaidOut || waitsForEvent))
             {
                 return;
             }
@@ -172,13 +214,14 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             bool hierarchyMode = EditorGUIUtility.hierarchyMode;
             bool wideMode = EditorGUIUtility.wideMode;
             bool completed = false;
+            Rect content = default;
             EditorGUIUtility.labelWidth = 0f;
             EditorGUIUtility.hierarchyMode = true;
             EditorGUIUtility.wideMode = InspectorWidth > 330f;
             try
             {
-                GUILayout.BeginArea(new Rect(0f, 0f, InspectorWidth, AreaHeight));
-                EditorGUILayout.BeginVertical(EditorStyles.inspectorDefaultMargins);
+                GUILayout.BeginArea(new Rect(0f, -pending.ScrollY, InspectorWidth, AreaHeight));
+                content = EditorGUILayout.BeginVertical(EditorStyles.inspectorDefaultMargins);
                 pending.Draw();
                 EditorGUILayout.EndVertical();
                 GUILayout.EndArea();
@@ -194,6 +237,12 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 EditorGUIUtility.labelWidth = labelWidth;
                 EditorGUIUtility.hierarchyMode = hierarchyMode;
                 EditorGUIUtility.wideMode = wideMode;
+                if (isSentEvent)
+                {
+                    // The event is delivered once; the Repaint that ends the frame needs a Layout after it.
+                    pendingEventDone = true;
+                    pendingLaidOut = false;
+                }
             }
 
             if (!completed)
@@ -209,13 +258,32 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 return;
             }
 
-            if (eventType == EventType.Layout)
+            if (isSentEvent)
+            {
+                RunCallback(pending.AfterEvent);
+            }
+            else if (eventType == EventType.Layout)
             {
                 pendingLaidOut = true;
             }
             else
             {
                 pendingRepainted = true;
+                pending.ContentHeight = content.yMax;
+                RunCallback(pending.AfterRepaint);
+            }
+        }
+
+        private void RunCallback(Action callback)
+        {
+            try
+            {
+                callback?.Invoke();
+            }
+            catch (Exception exception) when (!(exception is ExitGUIException))
+            {
+                // Job code that runs inside a GUI pass; its failure ends the frame like a drawer failure does.
+                pending.Error = exception;
             }
         }
 
