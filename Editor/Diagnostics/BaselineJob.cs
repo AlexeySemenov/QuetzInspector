@@ -173,7 +173,10 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             }
         }
 
-        /// <summary>The main object of every named asset, and the components of every named prefab, that the tool draws.</summary>
+        /// <summary>
+        /// The main object of every named asset, and the components of every named prefab, that the tool draws, in the order the
+        /// paths were named: only the first target meets a fresh domain, so the person running it decides which one that is.
+        /// </summary>
         public static List<GoldenMasterTarget> ReferenceTargets(GoldenMasterPlan plan, IReadOnlyList<string> scope, List<string> notes)
         {
             List<GoldenMasterTarget> targets = new List<GoldenMasterTarget>();
@@ -196,9 +199,28 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                         notes.Add($"'{path}' has no main object or prefab component that the tool draws; it was not measured.");
                     }
                 }
+
+                targets.Sort((a, b) =>
+                {
+                    int order = ScopeIndex(a.AssetPath, scope).CompareTo(ScopeIndex(b.AssetPath, scope));
+                    return order != 0 ? order : string.CompareOrdinal(a.Key, b.Key);
+                });
             }
 
             return targets;
+        }
+
+        private static int ScopeIndex(string assetPath, IReadOnlyList<string> scope)
+        {
+            for (int i = 0; i < scope.Count; i++)
+            {
+                if (assetPath == scope[i] || (assetPath != null && assetPath.StartsWith(scope[i].TrimEnd('/') + "/", StringComparison.Ordinal)))
+                {
+                    return i;
+                }
+            }
+
+            return int.MaxValue;
         }
 
         private IEnumerable<GoldenMasterFrame> MeasureTarget(GoldenMasterTarget target)
@@ -543,11 +565,27 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             }
 
             image.contentHeight = height;
+            if (float.IsNaN(height) || float.IsInfinity(height))
+            {
+                log.Error = "The drawn content has no height: its layout produced NaN.";
+                yield break;
+            }
+
             using (BaselinePicture picture = new BaselinePicture(height))
             {
                 while (picture.NeedsMore)
                 {
-                    GoldenMasterFrame frame = new GoldenMasterFrame { Draw = draw, ScrollY = picture.NextScroll, AfterRepaint = picture.ReadPiece };
+                    // UI Toolkit elements an inspector places beside its IMGUI follow a new scroll one repaint later, so each
+                    // piece is drawn once before it is read.
+                    float scroll = picture.NextScroll;
+                    GoldenMasterFrame place = new GoldenMasterFrame { Draw = draw, ScrollY = scroll };
+                    yield return place;
+                    if (!log.Accept(place))
+                    {
+                        yield break;
+                    }
+
+                    GoldenMasterFrame frame = new GoldenMasterFrame { Draw = draw, ScrollY = scroll, AfterRepaint = picture.ReadPiece };
                     yield return frame;
                     if (!log.Accept(frame))
                     {

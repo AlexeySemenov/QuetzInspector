@@ -79,6 +79,10 @@ number.
 - **Host window.** Every pass uses a fresh `PropertyTree`. It is drawn in a utility window 450 px wide, inside
   `EditorStyles.inspectorDefaultMargins`. The inspector's default label width, hierarchy mode and wide mode are used, and
   `DrawMonoScriptObjectField` is set as `GeneralDrawerConfig` says.
+- **Drawn in a container, as the Inspector draws.** The window draws in an `IMGUIContainer` in its own panel, not in
+  `OnGUI`. Odin draws some Unity drawers as UI Toolkit elements beside its IMGUI: `[Min]`'s, and drawers that exist only
+  in UI Toolkit. In a plain `OnGUI` there is no panel for those elements, and the layout of the whole object breaks: NaN
+  positions on 6000.3, collapsed fields on 2022.3 ([Spikes.md, M8](Spikes.md#baseline-measurement)).
 - **Frames.** One frame is one Layout and one Repaint, and nothing else is drawn until the dump has read the result. A
   pass repeats frames until a fingerprint of the rects and states, at the recorded precision, is equal on two
   consecutive frames.
@@ -105,7 +109,9 @@ number.
 
   Each role is captured once per type, across the type's instances until all three are found. GenericMenu has no
   public item list, so the texts come from Unity's private `m_MenuItems`. An item without a callback is suffixed with
-  "(disabled)", and a missing field reads `<unavailable>`.
+  "(disabled)", and a missing field reads `<unavailable>`. `Paste Element` is left out: Odin offers it only while the
+  clipboard holds a compatible value ([Decisions.md, Q33](Decisions.md#q33)), so it would make a dump depend on what
+  the person running it last copied. The Quetz dumper leaves it out too.
 - **Editor type.** The editor Unity would use is read from Unity's internal `CustomEditorAttributes` lookups, without
   creating the editor, because project editors have side effects in `OnEnable`. When those lookups change, the field
   reads `<unknown>`.
@@ -250,6 +256,19 @@ dumped twice with `-executeMethod … RunFromCommandLine -gmQuit`, each time in 
 
   Restoring these files from git returned the tree to the package change alone.
 
+**Correction, same day.** These two dumps were taken while the host drew in `OnGUI`, and their geometry is wrong for
+every object that holds a field Odin draws as a UI Toolkit element: Unity's `[Min]`, or a drawer that exists only in UI
+Toolkit ([Spikes.md, M8](Spikes.md#baseline-measurement)). 573 entries had NaN for every `y` and height, and 123 more
+were partly wrong. The project was dumped again with the host drawing in a container:
+
+- No entry has a NaN rect.
+- 696 entries changed, every one of them an object with such a field, in its own properties or in the inline content
+  of its list elements. The other 595 entries are byte-identical.
+- Two such dumps match line for line once `Paste Element` is left out of the context menus. In one of them it had
+  appeared because of what was on the clipboard, which is why the dumper now leaves it out.
+
+Only dumps taken with the container host count.
+
 ## A third project, on Unity 2022.3 (2022.3.62f2, Odin 3.3.1.13, 2026-12-08)
 
 This is the first dump on the 2022.3 lane. The project's Odin had Odin Validator installed and Editor Only Mode on. It
@@ -272,6 +291,14 @@ twice from the command line, each time in a freshly started editor:
 - **Leaving the project clean.** Nothing the dump drew changed on disk. The editor session saved two render-pipeline
   assets and two settings files again on exit with identical content, and only their line endings changed. The batch
   import did the same to fifteen asset-group files. Restoring them from git left only the package change.
+
+**Correction, same day.** The `OnGUI` host broke this project's layout too, with a different symptom from 6000.3: each
+`[Min]` field had zero height, and the fields after it overlapped. The project was dumped again with the container host:
+
+- 348 entries changed, every one of them an object with a `[Min]` field, in its own properties or in the inline
+  content of its list elements.
+- The other 2337 entries are byte-identical.
+- Two such dumps match line for line.
 
 Still to observe:
 

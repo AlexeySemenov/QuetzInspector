@@ -148,13 +148,21 @@ Both ran in an interactive editor that was not in front.
 | M5 | What does count them? | The profiler counters "GC Allocated In Frame" and "GC Allocation In Frame Count" (`ProfilerRecorder`, category Memory). They work without the Profiler window, and their `CurrentValue` grows live within a frame. Read around a span, they gave 286 bytes and 2 allocations for a 100-character string, 6944 bytes and 105 allocations for 100 `byte[16]`, and 4,194,336 bytes and 1 allocation for a 4 MB array. Both versions gave the same numbers. `Profiler.GetMonoUsedSizeLong` and `GC.GetTotalMemory` move only in 4 KB blocks and read 0 for small allocations. A collection inside the span makes them read low. The `GC.Alloc` marker recorders report time and count, not bytes. | yes | yes |
 | M6 | How often does an unfocused window repaint when asked? | About every 1.5 ms on 6000.3 and every 2.4 ms on 2022.3, from one Repaint to the next. | yes | yes |
 | M7 | Does the editor log carry Unity's reload breakdown? | Yes. Every domain reload writes a `Domain Reload Profiling: <n>ms` line, followed by tab-indented steps such as `ProcessInitializeOnLoadAttributes (<n>ms)`. The format is the same on both versions. | yes | yes |
+| M8 | Does Odin draw in a window's `OnGUI` as it draws in the Inspector? | No. Take a ScriptableObject with a field carrying Unity's `[Min]`, drawn by its Odin editor under `EditorWindow.OnGUI`. On 6000.3 it came out empty: the content was 4 points tall, and its property tree's `y` positions were all NaN. On 2022.3 the `[Min]` field collapsed to zero height, so the content was 66 points instead of 86. This held with and without `BeginArea`, and with the inspector's GUI state left alone. Unity's own `PropertyField` drew the same object normally, and `[Range]` and Odin's `MinValue` were unaffected. Inside an `InspectorElement`, the container the Inspector uses, the same editor was 86 points tall on both versions, with the `[Min]` field drawn as a UI Toolkit element beside the IMGUI. Drawing inside an `IMGUIContainer` added to the window's `rootVisualElement` gave the same 86 points: Odin added its elements there, and they are drawn after the container's IMGUI. Golden masters of two real projects, re-taken in such a container, changed exactly the entries that hold a `[Min]` field, or a field whose drawer exists only in UI Toolkit. Every other entry was byte-identical. | yes | yes |
+| M9 | Does `SendEvent` reach an `IMGUIContainer` in the window? | Yes. It arrived synchronously, as a Layout and the KeyDown before `SendEvent` returned, without the container having focus. On 2022.3 this was seen through the baseline's edit cycles: all 20 cycles ran. | yes | yes |
 
 ### What the baseline does because of this
 
-- **Pictures.** It reads each picture back with `ReadPixels` during the Repaint that drew it, never from the screen
-  (M1). Content taller than the window is drawn moved up one window at a time and stitched (M2).
+- **Host.** The golden master's host window draws each frame in an `IMGUIContainer` in its own panel, not in `OnGUI`,
+  so an inspector that puts a field as a UI Toolkit element beside its IMGUI lays out as it does in the Inspector (M8).
+  Dumps taken with the earlier `OnGUI` host had wrong geometry for every object holding such a field: on the 6000.3
+  project, 573 of 1291 entries were all NaN and 123 more were partly wrong; on the 2022.3 project, 348 of 2685 had
+  collapsed fields.
+- **Pictures.** It reads each picture back with `ReadPixels` during the Repaint, never from the screen (M1). The read
+  runs in a second container that is drawn after everything else, the inspector's UI Toolkit elements included. Content
+  taller than the window is drawn moved up one window at a time and stitched (M2).
 - **Edit cycles.** It sends the keystroke with `SendEvent` and draws the Layout and KeyDown that arrive before the call
-  returns (M3).
+  returns (M3, M9).
 - **Allocations.** It counts them with the two profiler counters, read around each GUI pass (M4, M5). A counter that
   goes backwards means the frame ended inside the span, and that span's allocations are dropped.
 - **Domain reloads.** It reads Unity's breakdown for each reload from the editor log (M7).

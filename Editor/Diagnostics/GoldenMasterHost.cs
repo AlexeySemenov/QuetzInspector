@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace PD.QuetzInspector.Editor.Diagnostics
 {
@@ -24,7 +25,10 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         /// <summary>Runs in the GUI pass of <see cref="SendFirst"/>, after drawing it.</summary>
         public Action AfterEvent;
 
-        /// <summary>Runs in the Repaint pass after drawing, while the window's pixels are still current.</summary>
+        /// <summary>
+        /// Runs in the Repaint after everything the frame drew, including UI Toolkit elements an inspector placed beside its
+        /// IMGUI, while the window's pixels are still current.
+        /// </summary>
         public Action AfterRepaint;
 
         /// <summary>The height of the drawn content inside the inspector margins, set by the Repaint.</summary>
@@ -35,6 +39,9 @@ namespace PD.QuetzInspector.Editor.Diagnostics
     /// A fixed-width utility window that drives a dump job. The job is advanced from EditorApplication.update, outside any GUI
     /// pass; when it yields a frame, the window draws it in one Layout and one Repaint inside the inspector's default margins,
     /// then the job resumes and reads the rects the Repaint produced. Both dumpers use it, so their geometry is comparable.
+    /// The frame is drawn in an IMGUIContainer, as the Inspector draws an editor: an inspector may draw a field as a UI Toolkit
+    /// element beside its IMGUI, and EditorWindow.OnGUI gives it no panel to put that element in (Spikes.md, M8). A second
+    /// container, drawn last, reads the pixels.
     /// While a job runs, assembly reloads and auto-refresh are held back, and play mode, a reload or quitting the editor
     /// cancels the job so that its cleanup always runs.
     /// </summary>
@@ -55,6 +62,9 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         private bool pendingRepainted;
         private bool pendingEventSent;
         private bool pendingEventDone;
+        private bool pendingRead;
+        private IMGUIContainer surface;
+        private IMGUIContainer reader;
         private string progressInfo = string.Empty;
         private float progress;
         private bool cancelRequested;
@@ -81,6 +91,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             window.maxSize = new Vector2(InspectorWidth, WindowHeight);
             window.ShowUtility();
             window.position = new Rect(60f, 60f, InspectorWidth, WindowHeight);
+            window.BuildPanel();
             active = window;
             window.Lock();
             return true;
@@ -94,6 +105,14 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 active.progressInfo = info;
                 active.progress = value;
             }
+        }
+
+        private void BuildPanel()
+        {
+            surface = new IMGUIContainer(DrawFrame) { style = { flexGrow = 1f } };
+            reader = new IMGUIContainer(ReadFrame) { style = { position = Position.Absolute, left = 0f, top = 0f, width = 1f, height = 1f } };
+            rootVisualElement.Add(surface);
+            rootVisualElement.Add(reader);
         }
 
         private void Lock()
@@ -132,12 +151,20 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
             if (pending != null)
             {
-                if (!pendingRepainted)
+                if (!pendingRepainted || pendingRead)
                 {
                     if (EditorApplication.timeSinceStartup - pendingSince < FrameTimeoutSeconds && !cancelRequested)
                     {
+                        if (pendingRead)
+                        {
+                            // The repaint that drew this frame ended before the reader ran; draw it again so the read follows a draw.
+                            pendingRepainted = false;
+                            pendingLaidOut = false;
+                            pendingRead = false;
+                        }
+
                         DeliverPendingEvent();
-                        Repaint();
+                        RequestRepaint();
                         return;
                     }
 
@@ -172,11 +199,21 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             pendingRepainted = false;
             pendingEventSent = false;
             pendingEventDone = false;
+            pendingRead = false;
             if (pending != null)
             {
                 DeliverPendingEvent();
-                Repaint();
+                RequestRepaint();
             }
+        }
+
+        private void RequestRepaint()
+        {
+            // An inspector may have added elements to the panel; the reader must stay the last thing drawn.
+            reader.BringToFront();
+            surface.MarkDirtyRepaint();
+            reader.MarkDirtyRepaint();
+            Repaint();
         }
 
         private void DeliverPendingEvent()
@@ -190,7 +227,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             SendEvent(pending.SendFirst);
         }
 
-        private void OnGUI()
+        private void DrawFrame()
         {
             EventType eventType = Event.current.type;
             if (pending == null || pendingRepainted)
@@ -270,8 +307,19 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             {
                 pendingRepainted = true;
                 pending.ContentHeight = content.yMax;
-                RunCallback(pending.AfterRepaint);
+                pendingRead = pending.AfterRepaint != null;
             }
+        }
+
+        private void ReadFrame()
+        {
+            if (pending == null || !pendingRead || Event.current.type != EventType.Repaint)
+            {
+                return;
+            }
+
+            pendingRead = false;
+            RunCallback(pending.AfterRepaint);
         }
 
         private void RunCallback(Action callback)

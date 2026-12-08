@@ -64,7 +64,11 @@ of the same commit gets the next free number.
 ## What is measured
 
 - **Host.** The golden master's utility window, 450 points wide, inside `EditorStyles.inspectorDefaultMargins`. It uses
-  the inspector's label width, hierarchy mode and wide mode. A frame is one Layout and one Repaint.
+  the inspector's label width, hierarchy mode and wide mode. A frame is one Layout and one Repaint. The frame is drawn in
+  an `IMGUIContainer`, as the Inspector draws an editor. Odin draws some Unity drawers, such as `[Min]`'s, as UI Toolkit
+  elements beside its IMGUI. In a plain `OnGUI` its layout of such an object breaks: NaN positions on 6000.3, collapsed
+  fields on 2022.3 ([Spikes.md](Spikes.md#baseline-measurement), M8). Time spent drawing those elements is outside the
+  measured passes.
 - **Time.** The high-resolution stopwatch around each GUI pass of the inspector's own draw call:
   - `Editor.OnInspectorGUI` on the editor path;
   - the tree's draw on the tree path.
@@ -88,7 +92,7 @@ of the same commit gets the next free number.
 
 | Scenario | Path | What it is |
 |---|---|---|
-| `firstInDomain` | editor | The first of five trials. Each trial creates the editor Unity picks, draws one frame and destroys the editor. Only the run's first target meets a fresh domain, so only its trial includes the inspector's one-time warm-up. For a later target, the trial is that object's first draw after the earlier targets, which is why reference runs name one heavy target first |
+| `firstInDomain` | editor | The first of five trials. Each trial creates the editor Unity picks, draws one frame and destroys the editor. Only the run's first target meets a fresh domain, so only its trial includes the inspector's one-time warm-up. For a later target, the trial is that object's first draw after the earlier targets. Targets are measured in the order they are named, so name the heaviest first |
 | `firstDraw` | editor | Trials two to five: what selecting the object costs once the inspector is warm. `createMs` is `Editor.CreateEditor` alone |
 | `steady` | editor | One editor, 10 warm-up frames, then 60 measured frames |
 | `steadyTree` | tree | The same on the bare property tree. Compared with `steady`, it shows what the editor around the tree costs |
@@ -125,7 +129,10 @@ The expanded picture therefore never shows a project editor's own IMGUI.
 How a picture is taken:
 
 1. The content is drawn until its height holds for two frames.
-2. It is then read back one window height at a time, with `ReadPixels` during the Repaint that drew it.
+2. It is then read back one window height at a time, with `ReadPixels` during the Repaint that drew it. The read runs in
+   a second container that is drawn after everything else, so the UI Toolkit elements an inspector placed beside its
+   IMGUI are in the picture. Such elements follow a change of scroll one repaint later, so each piece is drawn once at
+   its scroll before the frame that reads it.
 3. The pieces are stitched into one PNG at the editor's pixels-per-point. A picture taller than 16000 px is cut there
    and marked `truncated`.
 
@@ -238,10 +245,30 @@ fixtures and nothing else.
 - A stitched 2753 px picture showed no seams.
 
 A golden-master dump of the same project was identical before and after the host window gained the baseline's frame
-options.
+options. In a 1066 px picture, a `[Min]` field that Odin draws as a UI Toolkit element sits in the second piece. It
+landed in its place between its neighbours on both versions.
+
+Then all four modes ran on two production projects, one on each Unity version, on their golden-master branches. Other
+editors were open on the machine throughout, so the timings are a first look, not the numbers to compare Quetz with.
+
+- **Sweep.** It measured 611 and 852 objects, with no error. Objects with a project editor were left out, as intended.
+  - The slowest first draws were 264 ms and 197 ms, each for the first object of its type.
+  - The slowest steady frames were 15.8 ms and 7.3 ms.
+  - 114 objects of the 2022.3 project were dirtied by drawing. These are the healing drawer its golden master shows.
+- **Reference.** It covered the heaviest configs and catalogs. Fully expanded, they cost Odin itself:
+  - 83 ms per frame for a catalog of 108 elements, 7176 points tall;
+  - 59 ms for a level catalog 13,849 points tall;
+  - 43 ms for a projectile config 14,448 points tall.
+
+  None of these assets has an editable top-level number, so the edit scenario measured nothing on them.
+- **Gallery.** It produced 148 and 174 pictures. The tallest was 15,606 px, just under the 16,000 px cut.
+- **Domain reloads.** A reload took about 3.0 s on both projects.
+
+The first runs exposed the host problem behind M8: on the 6000.3 project, 119 swept objects had drawn nothing. After the
+host moved into a container, the sweep found none.
 
 Not yet validated:
 
-- a run on a real project;
 - pixels per point other than 1;
-- a picture taller than 16000 px.
+- a picture taller than 16000 px;
+- an edit cycle on a field inside a list element, which is where the numbers of these projects' heavy assets live.

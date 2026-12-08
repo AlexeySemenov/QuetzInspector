@@ -24,6 +24,8 @@ namespace PD.QuetzInspector.OdinBridge
     /// </summary>
     internal static class OdinPropertyRecorder
     {
+        private const string ClipboardItem = "Paste Element";
+
         public static void Record(PropertyTree tree, List<GoldenMasterProperty> output)
         {
             PropertyChildren roots = tree.RootProperty.Children;
@@ -510,6 +512,24 @@ namespace PD.QuetzInspector.OdinBridge
             return null;
         }
 
+        /// <summary>
+        /// Odin offers "Paste Element" only while the clipboard holds a compatible value (Decisions.md, Q33). It is left out so a
+        /// dump does not depend on what the person running it last copied.
+        /// </summary>
+        private static string[] WithoutClipboardItems(string[] items)
+        {
+            List<string> kept = new List<string>(items.Length);
+            foreach (string item in items)
+            {
+                if (!item.StartsWith(ClipboardItem, StringComparison.Ordinal))
+                {
+                    kept.Add(item);
+                }
+            }
+
+            return kept.ToArray();
+        }
+
         private static void AddMenu(GoldenMasterEntry entry, string role, InspectorProperty property, HashSet<string> capturedRoles)
         {
             if (property == null || capturedRoles.Contains(role))
@@ -522,7 +542,7 @@ namespace PD.QuetzInspector.OdinBridge
             try
             {
                 property.PopulateGenericMenu(menu);
-                items = GenericMenuReader.ReadItems(menu);
+                items = WithoutClipboardItems(GenericMenuReader.ReadItems(menu));
             }
             catch (Exception exception)
             {

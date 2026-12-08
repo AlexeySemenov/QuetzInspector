@@ -158,13 +158,13 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             foreach (string part in value.Split(';'))
             {
                 string path = part.Trim().Replace('\\', '/');
-                if (path.Length > 0)
+                if (path.Length > 0 && !paths.Contains(path))
                 {
                     paths.Add(path);
                 }
             }
 
-            paths.Sort(StringComparer.Ordinal);
+            // The order is kept: a reference run measures its first target in a fresh domain.
             return paths.Count > 0 ? paths : null;
         }
 
