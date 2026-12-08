@@ -14,7 +14,7 @@ Menu entries live under **Tools ▸ Quetz ▸ Golden Master**:
 |---|---|
 | Dump Odin (Whole Project) | Dumps every relevant asset, sub-asset and prefab component, the components in every enabled Build Settings scene, multi-target pairs, and one default instance per relevant type |
 | Dump Odin (Selected Assets) | Dumps only the selected assets, prefabs, scenes or folders, without type defaults. Use it for fixtures and quick checks |
-| Dump Odin Drawer Settings | Writes every public `GeneralDrawerConfig`, `InspectorConfig` and `PersistentContextCache` value as this user sees it (Phase 0, question 12). Each designer runs it once |
+| Dump Odin Drawer Settings | Writes every public `GeneralDrawerConfig`, `InspectorConfig` and `PersistentContextCache` value as this user sees it ([Decisions.md, Q12](Decisions.md#q12)). Each designer runs it once |
 | Compare Two Dumps Exactly... | Determinism check: two dumps of one commit must match line for line, except the header timestamp |
 
 ### Command line
@@ -239,4 +239,5 @@ Still to observe:
 - the cost on the largest catalogs;
 - the Unity 2022.3 lane;
 - whether the progress bar's Cancel reaches the dump;
-- why drawing that config dirties it (Phase 0, question 28).
+- why drawing that config dirties it. [Decisions.md, Q28](Decisions.md#q28) shows that a value drawer which rewrites
+  its value while drawing dirties the owner on the first draw; whether that is this config's cause is not checked yet.

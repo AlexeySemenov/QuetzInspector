@@ -13,7 +13,7 @@ namespace PD.QuetzInspector.OdinBridge
     /// <summary>
     /// Dumps every public setting of Odin's drawer configuration as this user sees it. Odin keeps list paging, page size,
     /// open-by-default and similar defaults per user, so each designer runs this once and the files decide Quetz's list
-    /// defaults (Phase 0, question 12).
+    /// defaults (Decisions.md, Q12).
     /// </summary>
     internal static class OdinDrawerSettingsSurvey
     {
