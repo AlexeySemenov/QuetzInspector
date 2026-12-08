@@ -1,9 +1,9 @@
 # Quetz Inspector — frozen API surface
 
-Status: **draft for sign-off** (Phase 0). The surface is the union of every form found on the live branches of the
-projects that are moving off Odin: five Unity projects on 2022.3 and 6000.3, about a hundred branches with a commit in
-the 90 days before 2026-12-07. Code was read from git objects; no branch was checked out. The counts in the last column
-are uses across those branches.
+Status: **frozen** on 2026-12-08 (Phase 0 sign-off). The surface is the union of every form found on the live
+branches of the projects that are moving off Odin: five Unity projects on 2022.3 and 6000.3, about a hundred branches
+with a commit in the 90 days before 2026-12-07. Code was read from git objects; no branch was checked out. The counts
+in the last column are uses across those branches.
 
 Rules:
 
