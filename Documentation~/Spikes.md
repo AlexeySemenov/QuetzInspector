@@ -1,11 +1,16 @@
-# Migration spikes
+# Phase 0 spikes
 
-Phase 0 tested the assumptions behind the migration wizard before any of it was written. The spikes ran on 2026-12-08
-on Windows 11, under Unity 6000.3.20f1 and 2022.3.62f2, with Odin Inspector 3.3.1.13. The Odin copy on 6000.3 had
-no Odin Validator. The copy on 2022.3 had Odin Validator installed and Editor Only Mode on. Each result names the
-Unity versions it was seen on. Where only one version is named, the other was not run.
+Phase 0 tested two sets of assumptions before any code that rests on them was written: those behind the migration
+wizard, and the Unity internals the inspector core reads. The spikes ran on 2026-12-08 on Windows 11, under Unity
+6000.3.20f1 and 2022.3.62f2. Each result names the Unity versions it was seen on. Where only one version is named, the
+other was not run.
 
-## How
+## Migration
+
+These runs used Odin Inspector 3.3.1.13. The Odin copy on 6000.3 had no Odin Validator. The copy on 2022.3 had Odin
+Validator installed and Editor Only Mode on.
+
+### How
 
 - Each Unity version got its own throwaway project, holding:
   - a copy of a project's `Assets/Plugins/Sirenix` with its `.meta` files, plus the Unity packages Odin's modules need;
@@ -22,7 +27,7 @@ Unity versions it was seen on. Where only one version is named, the other was no
 - Most runs started from a committed state of the project. A few started from the state the previous run left behind,
   or from a committed state with one file added. The run logs name the state.
 
-## Results
+### Results
 
 | # | Question | Observed | 6000.3 | 2022.3 |
 |---|---|---|---|---|
@@ -38,7 +43,7 @@ Unity versions it was seen on. Where only one version is named, the other was no
 | 10 | Does `-batchmode -executeMethod` work on a project that fails to compile? | Without `-ignorecompilererrors`, the editor exits with code 1 before the method runs. With it, the package's runtime and editor assemblies and the probe's assembly were loaded and the method ran. `Assembly-CSharp` was not loaded. The probe did not check other assemblies. On 6000.3 this was seen in two cases: a project whose Sirenix folder had been deleted while its code still used Odin, and a migrated project with a file from a branch older than the migration. On 2022.3 only the second case was run. | both cases | migrated case |
 | 11 | Does the package compile on both versions? | Yes. The runtime, editor and bridge assemblies compiled with no error and no warning. | yes | yes |
 
-## What the wizard does because of this
+### What the wizard does because of this
 
 - **Removal step.**
   - In one editor call, it deletes `Assets/Plugins/Sirenix` and every `ODIN_*` define on every build target (results
@@ -73,7 +78,7 @@ Unity versions it was seen on. Where only one version is named, the other was no
   and an inactive profile's override has no public writer. None of the projects this package targets has such a
   profile.
 
-## Left for a person
+### Left for a person
 
 - **The Safe Mode dialog.** Open a project that fails to compile, on Unity 6000.3 and on 2022.3, and try the buttons:
   - **Ignore:** is the wizard's menu there, and which assemblies are loaded: the last ones that compiled, or none?
@@ -85,3 +90,37 @@ Unity versions it was seen on. Where only one version is named, the other was no
   - import workers on 2022.3 (result 7);
   - settings saving on 2022.3 without Odin Validator (result 6);
   - Odin Validator on 6000.3 (result 4).
+
+## Unity internals the inspector core reads
+
+The core decides per property whether Unity draws it, and whether that drawer can draw in IMGUI. It also relies on
+Unity picking the package's fallback editors. These runs used the same two throwaway projects after Odin had been
+removed, so the fallback editors were active. The probe got one more command, which reads the internals below by
+reflection on test types with known drawers:
+
+- an IMGUI drawer and a UI Toolkit-only drawer, each bound to a type;
+- a drawer bound to one runtime type of a managed reference;
+- fields with `Range`, `TextArea`, `Header`, `Space` and `Tooltip`;
+- an array of a drawn type;
+- a MonoBehaviour with a project editor.
+
+It ran in batch mode.
+
+### Results
+
+| # | Question | Observed | 6000.3 | 2022.3 |
+|---|---|---|---|---|
+| R1 | How is the drawer for a type looked up? | Through the internal `ScriptAttributeUtility.GetDrawerTypeForType`, whose signature differs by version: `(Type propertyType, Type[] renderPipelineAssetTypes, bool isPropertyTypeAManagedReference)` on 6000.3 and `(Type propertyType, bool isPropertyTypeAManagedReference)` on 2022.3. Both versions gave the same answers for all 11 types tried. An attribute type returns its drawer (`RangeDrawer`, `TextAreaDrawer`) or decorator (`HeaderDrawer`, `SpaceDrawer`). `Tooltip`, `Vector3` and a plain composite return null. The managed-reference flag did not change any answer. `GetDrawerTypeForPropertyAndType(SerializedProperty, Type)` has the same signature on both. | yes | yes |
+| R2 | Which drawer and decorators does Unity pick for a given property? | The internal `ScriptAttributeUtility.GetHandler(SerializedProperty)` returns a `PropertyHandler`, and its members have the same names on both versions: `hasPropertyDrawer`, `propertyDrawer`, `decoratorDrawers`, `skipDecoratorDrawers`, and the fields `m_PropertyDrawers` and `m_DecoratorDrawers`. It reported Unity's own choice in every case tried: the attribute drawer, the decorators (`Header` and `Range` together on one field), the type-bound drawers, an array element's drawer, and a managed reference's drawer for the runtime type it holds. A managed reference whose type has no drawer, and a null one, report none. | yes | yes |
+| R3 | Can a drawer draw in IMGUI? | Public reflection tells: whether the drawer type overrides `PropertyDrawer.OnGUI`, `CreatePropertyGUI`, or both. Unity's `RangeDrawer` and `TextAreaDrawer` override both. The UI Toolkit-only test drawer overrides only `CreatePropertyGUI`. A package's localized-string drawer overrides only `OnGUI`. | yes | yes |
+| R4 | Which editor does Unity create? | The package's fallback editor for a MonoBehaviour and for a ScriptableObject that have no editor of their own. The project's editor for a type that has one. The built-in `TransformInspector` for `Transform`. | yes | yes |
+
+### What the core does because of this
+
+- `Editor/Unity/UnityInternals.cs` is the one place that touches these internals.
+- It asks `GetHandler(SerializedProperty)` for Unity's choice of drawer and decorators per property. That call has
+  the same shape on both versions and already resolves attributes, array elements and managed references (R2).
+- `GetDrawerTypeForType` is a secondary lookup by type alone, picked by its parameter count (R1).
+- Before handing a property to Unity, it checks by public reflection that the drawer can draw in IMGUI (R3).
+- If any member is missing, it logs once and falls back to drawing with Quetz's own drawers.
+- The activation design stands: the fallback editors take only the types that have no other editor (R4).
