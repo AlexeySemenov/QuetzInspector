@@ -75,6 +75,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         public string editorType;
         public int targetCount;
         public string editedProperty;
+        public string editedExpandedProperty;
         public bool dirtied;
         public string error;
         public List<string> notes = new List<string>();
@@ -170,6 +171,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         public const string SteadyTree = "steadyTree";
         public const string Expanded = "expanded";
         public const string Edit = "edit";
+        public const string EditExpanded = "editExpanded";
 
         public const string DefaultState = "default";
         public const string ExpandedState = "expanded";

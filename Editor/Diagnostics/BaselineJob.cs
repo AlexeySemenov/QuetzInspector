@@ -168,6 +168,11 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 finally
                 {
                     meter?.Dispose();
+                    if (GoldenMasterSaveGuard.Refused > 0)
+                    {
+                        report.notes.Add($"{GoldenMasterSaveGuard.Refused} save request(s) were refused while the run lasted; the editor log names them.");
+                    }
+
                     Written = options.Mode == BaselineOptions.Gallery ? BaselineOutput.WriteGallery(report, outputPath) : BaselineOutput.Write(report, outputPath);
                 }
             }
@@ -276,14 +281,20 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 // Editing goes last: the edited asset is unloaded afterwards, so the objects above no longer resolve after it.
                 drawingDirtied = snapshot.HasChanges();
                 BaselineScenario edit = Scenario(result, BaselineScenarioNames.Edit, BaselineScenarioNames.EditorPath);
+                BaselineScenario editExpanded = Scenario(result, BaselineScenarioNames.EditExpanded, BaselineScenarioNames.TreePath);
                 if (snapshot.WasDirty)
                 {
                     // Putting an edit back reloads the asset from disk, which would also throw away the unsaved changes.
-                    edit.error = "The target had unsaved changes; save or revert it to measure editing.";
+                    edit.error = editExpanded.error = "The target had unsaved changes; save or revert it to measure editing.";
                 }
                 else
                 {
                     foreach (GoldenMasterFrame frame in Edit(objects, target.Type, result, edit))
+                    {
+                        yield return frame;
+                    }
+
+                    foreach (GoldenMasterFrame frame in EditExpanded(objects, target.Type, result, editExpanded))
                     {
                         yield return frame;
                     }
@@ -602,8 +613,8 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         }
 
         /// <summary>
-        /// Edit cycles in the editor Unity picks. Each one is what a keystroke costs: a Layout and a KeyDown that no control has
-        /// focus for, the change of one top-level number through the editor's SerializedObject, then a Layout and a Repaint.
+        /// Edit cycles in the editor Unity picks, as it opens. The edited number is the target's own first editable int or float
+        /// field at any depth, outside any path that carries a change callback.
         /// </summary>
         private IEnumerable<GoldenMasterFrame> Edit(Object[] objects, Type targetType, BaselineTarget result, BaselineScenario scenario)
         {
@@ -615,68 +626,139 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 yield break;
             }
 
-            SerializedObject serializedObject = editor.serializedObject;
             EditedNumber number = null;
             try
             {
-                SerializedProperty property = FindEditableNumber(serializedObject, targetType);
+                SerializedProperty property = FindEditableNumber(editor.serializedObject, targetType);
                 if (property == null)
                 {
-                    log.Error = "No editable top-level int or float field without OnValueChanged to edit.";
+                    log.Error = "No editable project int or float field in the target outside a path with OnValueChanged.";
                     yield break;
                 }
 
                 number = new EditedNumber(property);
                 result.editedProperty = property.propertyPath;
-                foreach (GoldenMasterFrame frame in Frames(editor.OnInspectorGUI, options.WarmupFrames, null, log))
+                foreach (GoldenMasterFrame frame in EditCycles(editor.OnInspectorGUI, number, log))
                 {
                     yield return frame;
-                }
-
-                Collect();
-                for (int cycle = 0; cycle < options.EditCycles && log.Error == null && !GoldenMasterHost.IsCancelRequested; cycle++)
-                {
-                    bool alternate = cycle % 2 == 0;
-                    bool changed = false;
-                    List<BaselineSample> passes = new List<BaselineSample>();
-                    BaselineSample apply = default;
-                    GoldenMasterFrame frame = new GoldenMasterFrame
-                    {
-                        Draw = meter.Measured(editor.OnInspectorGUI, passes),
-                        SendFirst = Event.KeyboardEvent(EditKey),
-                        AfterEvent = () =>
-                        {
-                            BaselineMeter.Mark mark = meter.Begin();
-                            changed = number.Write(alternate);
-                            apply = meter.End(mark, EventType.Used);
-                        }
-                    };
-
-                    yield return frame;
-                    if (!log.Accept(frame))
-                    {
-                        break;
-                    }
-
-                    if (!changed)
-                    {
-                        // The keystroke's pass ended early or the write changed nothing: this cycle timed no edit.
-                        log.Note = "An edit cycle changed no value; it was left out.";
-                        continue;
-                    }
-
-                    log.AddEdit(passes, apply, frame.ContentHeight);
                 }
             }
             finally
             {
-                if (number != null && serializedObject.targetObject != null)
-                {
-                    number.Write(false);
-                }
-
+                number?.Restore();
                 Object.DestroyImmediate(editor);
                 log.Summarize(scenario);
+            }
+        }
+
+        /// <summary>
+        /// Edit cycles in the tool's tree with every drawn foldout open: typing into a fully opened inspector. The edited number
+        /// is the target's own or, when it has none, the first one of a sub-asset of the same file that the target draws, changed
+        /// through that sub-asset's own SerializedObject as its inline editor would change it.
+        /// </summary>
+        private IEnumerable<GoldenMasterFrame> EditExpanded(Object[] objects, Type targetType, BaselineTarget result, BaselineScenario scenario)
+        {
+            FrameLog log = new FrameLog();
+            SerializedObject serializedObject = new SerializedObject(objects);
+            BaselineTree tree = CreateTree(serializedObject, log);
+            SerializedObject subAsset = null;
+            EditedNumber number = null;
+            try
+            {
+                if (tree == null)
+                {
+                    yield break;
+                }
+
+                foreach (GoldenMasterFrame frame in OpenAll(tree, log))
+                {
+                    yield return frame;
+                }
+
+                if (log.Error != null)
+                {
+                    yield break;
+                }
+
+                SerializedProperty property = FindEditableNumber(serializedObject, targetType);
+                string label = property?.propertyPath;
+                if (property == null && objects.Length == 1)
+                {
+                    subAsset = FindSubAssetNumber(serializedObject, objects[0], out property);
+                    label = subAsset != null ? $"{subAsset.targetObject.name}/{property.propertyPath}" : null;
+                }
+
+                if (property == null)
+                {
+                    log.Error = "No editable project int or float field in the target or in a sub-asset it draws, outside a path with OnValueChanged.";
+                    yield break;
+                }
+
+                number = new EditedNumber(property);
+                result.editedExpandedProperty = label;
+                foreach (GoldenMasterFrame frame in EditCycles(tree.Draw, number, log))
+                {
+                    yield return frame;
+                }
+            }
+            finally
+            {
+                number?.Restore();
+                if (tree != null)
+                {
+                    Release(tree, log);
+                }
+
+                serializedObject.Dispose();
+                subAsset?.Dispose();
+                log.Summarize(scenario);
+            }
+        }
+
+        /// <summary>
+        /// Warm-up frames, then edit cycles. Each cycle is what a keystroke costs: a Layout and a KeyDown that no control has focus
+        /// for, the change of <paramref name="number"/>, then a Layout and a Repaint.
+        /// </summary>
+        private IEnumerable<GoldenMasterFrame> EditCycles(Action draw, EditedNumber number, FrameLog log)
+        {
+            foreach (GoldenMasterFrame frame in Frames(draw, options.WarmupFrames, null, log))
+            {
+                yield return frame;
+            }
+
+            Collect();
+            for (int cycle = 0; cycle < options.EditCycles && log.Error == null && !GoldenMasterHost.IsCancelRequested; cycle++)
+            {
+                bool alternate = cycle % 2 == 0;
+                bool changed = false;
+                List<BaselineSample> passes = new List<BaselineSample>();
+                BaselineSample apply = default;
+                GoldenMasterFrame frame = new GoldenMasterFrame
+                {
+                    Draw = meter.Measured(draw, passes),
+                    SendFirst = Event.KeyboardEvent(EditKey),
+                    AfterEvent = () =>
+                    {
+                        BaselineMeter.Mark mark = meter.Begin();
+                        changed = number.Write(alternate);
+                        apply = meter.End(mark, EventType.Used);
+                    }
+                };
+
+                yield return frame;
+                if (!log.Accept(frame))
+                {
+                    break;
+                }
+
+                if (!changed)
+                {
+                    // The keystroke's pass ended early or the write changed nothing: this cycle timed no edit.
+                    log.Note = "An edit cycle changed no value; it was left out.";
+                    continue;
+                }
+
+                log.AddEdit(passes, apply, frame.ContentHeight);
             }
         }
 
@@ -845,21 +927,23 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             GC.Collect();
         }
 
-        /// <summary>The first visible, editable top-level int or float field whose change notifies nobody.</summary>
-        private static SerializedProperty FindEditableNumber(SerializedObject serializedObject, Type targetType)
+        /// <summary>
+        /// The first visible, editable int or float field at any depth whose path runs through project fields only and carries no
+        /// change callback: what a designer types into, never the inside of a Unity or package type such as a localized string's
+        /// key. A path the walk cannot follow, such as one through a managed reference, does not qualify.
+        /// </summary>
+        private SerializedProperty FindEditableNumber(SerializedObject serializedObject, Type rootType)
         {
             SerializedProperty iterator = serializedObject.GetIterator();
-            bool enterChildren = true;
-            while (iterator.NextVisible(enterChildren))
+            while (iterator.NextVisible(true))
             {
-                enterChildren = false;
                 if (iterator.propertyPath == "m_Script" || !iterator.editable)
                 {
                     continue;
                 }
 
                 if ((iterator.propertyType == SerializedPropertyType.Integer || iterator.propertyType == SerializedPropertyType.Float) &&
-                    !HasChangeCallback(targetType, iterator.name))
+                    IsQuietPath(rootType, iterator.propertyPath))
                 {
                     return iterator.Copy();
                 }
@@ -868,37 +952,119 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             return null;
         }
 
-        private static bool HasChangeCallback(Type type, string fieldName)
+        /// <summary>
+        /// The first sub-asset of the target's own file that the target refers to and that has a number to edit, with that
+        /// number; the caller disposes the returned SerializedObject. The target's file is the one the put-back covers.
+        /// </summary>
+        private SerializedObject FindSubAssetNumber(SerializedObject target, Object owner, out SerializedProperty property)
         {
-            for (Type current = type; current != null && current != typeof(Object); current = current.BaseType)
+            property = null;
+            string path = AssetDatabase.GetAssetPath(owner);
+            if (string.IsNullOrEmpty(path))
             {
-                FieldInfo field = current.GetField(fieldName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
-                if (field == null)
+                return null;
+            }
+
+            HashSet<Object> tried = new HashSet<Object>();
+            SerializedProperty iterator = target.GetIterator();
+            while (iterator.NextVisible(true))
+            {
+                Object reference = iterator.propertyType == SerializedPropertyType.ObjectReference ? iterator.objectReferenceValue : null;
+                // A sub-asset with unsaved changes is left alone: putting the edit back reloads it from disk, which would lose them.
+                if (reference == null || reference == owner || reference is GameObject || reference is Component || !tried.Add(reference) ||
+                    AssetDatabase.GetAssetPath(reference) != path || EditorUtility.IsDirty(reference))
                 {
                     continue;
                 }
 
-                object[] attributes;
-                try
+                SerializedObject candidate = new SerializedObject(reference);
+                property = FindEditableNumber(candidate, reference.GetType());
+                if (property != null)
                 {
-                    attributes = field.GetCustomAttributes(true);
+                    return candidate;
                 }
-                catch (Exception exception) when (exception is TypeLoadException || exception is System.IO.FileNotFoundException ||
-                    exception is CustomAttributeFormatException)
+
+                candidate.Dispose();
+            }
+
+            return null;
+        }
+
+        /// <summary>Follows a property path through the declared fields; refuses it when a field on it is not project code or has OnValueChanged.</summary>
+        private bool IsQuietPath(Type rootType, string propertyPath)
+        {
+            Type current = rootType;
+            string[] segments = propertyPath.Split('.');
+            for (int i = 0; i < segments.Length; i++)
+            {
+                if (segments[i] == "Array" && i + 1 < segments.Length && segments[i + 1].StartsWith("data[", StringComparison.Ordinal))
                 {
-                    // An attribute whose type fails to load could be a change callback; such a field is not edited.
+                    current = ElementType(current);
+                    i++;
+                    if (current == null)
+                    {
+                        return false;
+                    }
+
+                    continue;
+                }
+
+                FieldInfo field = FindField(current, segments[i]);
+                if (field == null || !scanner.IsProjectCode(field.DeclaringType.Assembly) || HasChangeCallback(field))
+                {
+                    return false;
+                }
+
+                current = field.FieldType;
+            }
+
+            return true;
+        }
+
+        private static Type ElementType(Type collection)
+        {
+            if (collection.IsArray)
+            {
+                return collection.GetElementType();
+            }
+
+            return collection.IsGenericType && collection.GetGenericTypeDefinition() == typeof(List<>) ? collection.GetGenericArguments()[0] : null;
+        }
+
+        private static FieldInfo FindField(Type type, string name)
+        {
+            for (Type current = type; current != null && current != typeof(Object) && current != typeof(object); current = current.BaseType)
+            {
+                FieldInfo field = current.GetField(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+                if (field != null)
+                {
+                    return field;
+                }
+            }
+
+            return null;
+        }
+
+        private static bool HasChangeCallback(FieldInfo field)
+        {
+            object[] attributes;
+            try
+            {
+                attributes = field.GetCustomAttributes(true);
+            }
+            catch (Exception exception) when (exception is TypeLoadException || exception is System.IO.FileNotFoundException ||
+                exception is CustomAttributeFormatException)
+            {
+                // An attribute whose type fails to load could be a change callback; such a field is not edited.
+                return true;
+            }
+
+            foreach (object attribute in attributes)
+            {
+                if (attribute.GetType().Name == "OnValueChangedAttribute")
+                {
                     return true;
                 }
-
-                foreach (object attribute in attributes)
-                {
-                    if (attribute.GetType().Name == "OnValueChangedAttribute")
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
             }
 
             return false;
@@ -912,9 +1078,12 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         {
             private readonly SerializedProperty property;
             private readonly bool integer;
+            private readonly bool unsigned64;
             private readonly bool wide;
             private readonly long originalInteger;
             private readonly long alternateInteger;
+            private readonly ulong originalUnsigned;
+            private readonly ulong alternateUnsigned;
             private readonly double originalReal;
             private readonly double alternateReal;
 
@@ -922,11 +1091,21 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             {
                 this.property = property;
                 integer = property.propertyType == SerializedPropertyType.Integer;
+                unsigned64 = integer && property.numericType == SerializedPropertyNumericType.UInt64;
                 wide = property.numericType == SerializedPropertyNumericType.Double;
+                if (unsigned64)
+                {
+                    // longValue cannot hold a ulong above long.MaxValue, so such a field reads and writes through ulongValue.
+                    originalUnsigned = property.ulongValue;
+                    alternateUnsigned = originalUnsigned == ulong.MaxValue ? 0UL : originalUnsigned + 1UL;
+                    return;
+                }
+
                 if (integer)
                 {
+                    // Unity clamps a written value to the field's own type, so plus one at its maximum would change nothing.
                     originalInteger = property.longValue;
-                    alternateInteger = unchecked(originalInteger + 1L);
+                    alternateInteger = originalInteger >= MaxOf(property.numericType) ? (originalInteger == 0L ? 1L : 0L) : originalInteger + 1L;
                     return;
                 }
 
@@ -938,10 +1117,23 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 }
             }
 
+            /// <summary>Writes the original value back while its object is still loaded.</summary>
+            public void Restore()
+            {
+                if (property.serializedObject.targetObject != null)
+                {
+                    Write(false);
+                }
+            }
+
             /// <summary>Writes the alternate value or the original one; true when the target changed.</summary>
             public bool Write(bool alternate)
             {
-                if (integer)
+                if (unsigned64)
+                {
+                    property.ulongValue = alternate ? alternateUnsigned : originalUnsigned;
+                }
+                else if (integer)
                 {
                     property.longValue = alternate ? alternateInteger : originalInteger;
                 }
@@ -955,6 +1147,27 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 }
 
                 return property.serializedObject.ApplyModifiedPropertiesWithoutUndo();
+            }
+
+            private static long MaxOf(SerializedPropertyNumericType type)
+            {
+                switch (type)
+                {
+                    case SerializedPropertyNumericType.Int8:
+                        return sbyte.MaxValue;
+                    case SerializedPropertyNumericType.UInt8:
+                        return byte.MaxValue;
+                    case SerializedPropertyNumericType.Int16:
+                        return short.MaxValue;
+                    case SerializedPropertyNumericType.UInt16:
+                        return ushort.MaxValue;
+                    case SerializedPropertyNumericType.Int32:
+                        return int.MaxValue;
+                    case SerializedPropertyNumericType.UInt32:
+                        return uint.MaxValue;
+                    default:
+                        return long.MaxValue;
+                }
             }
         }
 

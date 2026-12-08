@@ -97,14 +97,19 @@ of the same commit gets the next free number.
 | `steady` | editor | One editor, 10 warm-up frames, then 60 measured frames |
 | `steadyTree` | tree | The same on the bare property tree. Compared with `steady`, it shows what the editor around the tree costs |
 | `expanded` | tree | The tree drawn frame by frame, with every drawn property that has children opened after each frame. This stops once nothing opens and the layout holds, or after 24 frames. Then come 10 warm-up and 60 measured frames. Inline editors keep their default state, as in the golden master |
-| `edit` | editor | One editor, 10 warm-up frames, then 20 edit cycles. Each cycle sends a KeyDown that no control has focus for, which runs a Layout and the KeyDown. The first editable top-level int or float field without `OnValueChanged` then changes through the editor's `SerializedObject`, alternating between its value and a different value its type can hold: plus one, or 0 or 1 where plus one changes nothing. A Layout and a Repaint follow. A cycle whose write changed nothing is left out, with a note. `editedProperty` names the field. A target that already had unsaved changes is not edited, because putting the edit back reloads it from disk |
+| `edit` | editor | One editor, 10 warm-up frames, then 20 edit cycles. Each cycle sends a KeyDown that no control has focus for, which runs a Layout and the KeyDown. Then the target's first editable int or float field changes through the editor's `SerializedObject`. The field can sit at any depth, inside list elements and nested classes. Every field on its path must be declared in project code, so the inside of a Unity or package type is never edited: a localized string's key, or a vector's component. No field on the path may carry `OnValueChanged`. A path the walk cannot follow, such as one through a managed reference, is skipped too. The value alternates between its own and a different value its type can hold: plus one, or 0 or 1 where plus one changes nothing. A Layout and a Repaint follow. A cycle whose write changed nothing is left out, with a note. `editedProperty` names the field. A target that already had unsaved changes is not edited, because putting the edit back reloads it from disk |
+| `editExpanded` | tree | The same cycles on the tree with every drawn foldout open: typing into a fully opened inspector. When the target has no such number of its own, the number is the first one of a sub-asset of the same file that the target refers to, such as a catalog element drawn inline. It changes through that sub-asset's own `SerializedObject`, as its inline editor would change it. `editedExpandedProperty` names it as `<sub-asset>/<path>` |
 
 What an edit cycle measures:
 
 - **The keystroke is an upper bound.** In real typing, the focused field consumes the KeyDown, and the controls after it
   see a used event.
-- **The change bypasses the inspector's own apply path.** The value is written through the editor's `SerializedObject`,
-  so the next frame is what the inspector does with a changed value.
+- **The change bypasses the inspector's own apply path.** The value is written through a `SerializedObject`, so the
+  next frame is what the inspector does with a changed value. Change callbacks the inspector would run after its own
+  apply are not run. That is why a field on a path with `OnValueChanged` is never chosen: the cycle would leave the
+  callback's cost out. One callback is still left out: editing a catalog element drawn inline fires the host list's
+  `IncludeChildren` handler after Odin's own apply ([Decisions.md, Q15](Decisions.md#q15)), and `editExpanded` does not
+  run it.
 
 ### Sweep
 
@@ -183,9 +188,16 @@ With `-qbQuit` it then exits with 1.
 
   `dirtied` reports only what drawing marked dirty, checked before the edit scenario. A project drawer that repairs
   its value while drawing ([Q28](Decisions.md#q28)) shows up there.
-- **The edit scenario.** It writes without undo and restores the original value exactly before its editor is destroyed:
-  integers through `longValue`, floats and doubles in their own width. It is then reverted with everything else. Nothing
-  is saved to disk. A target with unsaved changes is not edited at all.
+- **The edit scenarios.** They write without undo and restore the original value exactly before their editor or tree is
+  released: integers through `longValue`, 64-bit unsigned ones through `ulongValue`, floats and doubles in their own
+  width. A sub-asset they edit lives in the target's file, so it is reverted with everything else. Nothing is saved to
+  disk. A target with unsaved changes is not edited at all, and neither is a sub-asset with unsaved changes.
+- **Saving.** While a run lasts, its cleanup included, every asset and scene save is refused, whoever asks for it
+  ([Spikes.md](Spikes.md#baseline-measurement), M10). A change callback or a drawer that saves therefore cannot write
+  the edit or a heal to disk. The report notes how many saves were refused, and the editor log names each file once.
+  The put-back restores everything in the target's own file. An object in another file whose save was refused stays
+  dirty after the run, and the next save would write it, so revert the files the log names. The domain-reload mode runs
+  no host and refuses nothing.
 - **Files.** Only the outputs above.
 
 ## Comparing two runs
@@ -215,7 +227,7 @@ How the budgets read the report:
 | Steady ≤ 1.2 × Odin and ≤ 10 ms | `steady.frameMs.median` |
 | Fully expanded ≤ 60 ms | `expanded.frameMs.median` |
 | Allocations ≤ Odin | `steady.frameBytes.median` and `frameAllocations.median` |
-| Typing ≤ 16 ms | `edit.frameMs.median` |
+| Typing ≤ 16 ms | `edit.frameMs.median`, and `editExpanded.frameMs.median` for a fully opened inspector |
 | Domain reload + 30 ms at most | `reloads[].measuredMs` median, Odin run against Quetz run of the same project |
 
 `contentHeight` shows whether two runs drew the same amount. Comparing timings is meaningful only between scenarios of
@@ -228,7 +240,7 @@ The structures are in `Editor/Diagnostics/BaselineSchema.cs`.
 | Record | Content |
 |---|---|
 | report | `schema`; tool and version; `mode`; project, branch, commit, `workingTreeDirty`; Unity; inspector width; scope; `generatedUtc`; `machine`; `parameters` (the sample sizes); `settings`; `targets`, `sweep`, `reloads` or `images` by mode; `notes`; `cancelled` |
-| `targets[]` | `key` (the golden master's key), kind, type, asset path, `editorType`, `targetCount`, `editedProperty`, `dirtied`, `error`, `notes`, `scenarios[]` |
+| `targets[]` | `key` (the golden master's key), kind, type, asset path, `editorType`, `targetCount`, `editedProperty`, `editedExpandedProperty`, `dirtied`, `error`, `notes`, `scenarios[]` |
 | `scenarios[]` | `name`, `path` (`editor` or `tree`), `samples`, `contentHeight`, and statistics for `createMs`, `layoutMs`, `repaintMs`, `eventMs`, `applyMs`, `frameMs`, `frameBytes`, `frameAllocations`; `error` |
 | `sweep[]` | key, kind, type, `editorType`, `measured`, `firstOfType`, `createMs`, `firstMs`, `firstBytes`, `steadyMs` and `steadyBytes` (medians), `contentHeight`, `dirtied`, `error` |
 | `reloads[]` | `measuredMs`, `unityTotalMs`, `unitySteps` (name and milliseconds) |
@@ -260,7 +272,13 @@ editors were open on the machine throughout, so the timings are a first look, no
   - 59 ms for a level catalog 13,849 points tall;
   - 43 ms for a projectile config 14,448 points tall.
 
-  None of these assets has an editable top-level number, so the edit scenario measured nothing on them.
+  None of these assets has a number of its own, so the default `edit` measured nothing on them. `editExpanded` found
+  a project number in a catalog element in four of them, and typing into the fully opened inspector cost Odin:
+  - 112 ms per keystroke in the 13,849-point level catalog;
+  - 78 ms in the 14,448-point projectile config;
+  - 66 ms and 57 ms in two smaller catalogs.
+
+  The other five assets hold no project number, even in their elements, and the scenario says so.
 - **Gallery.** It produced 148 and 174 pictures. The tallest was 15,606 px, just under the 16,000 px cut.
 - **Domain reloads.** A reload took about 3.0 s on both projects.
 
@@ -271,4 +289,5 @@ Not yet validated:
 
 - pixels per point other than 1;
 - a picture taller than 16000 px;
-- an edit cycle on a field inside a list element, which is where the numbers of these projects' heavy assets live.
+- an edit cycle whose field sits on a path with `OnValueChanged`. Such fields are skipped, so a typing cost that
+  includes a change callback is not measured yet.

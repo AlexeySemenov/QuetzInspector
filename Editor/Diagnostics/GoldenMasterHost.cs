@@ -92,6 +92,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             window.ShowUtility();
             window.position = new Rect(60f, 60f, InspectorWidth, WindowHeight);
             window.BuildPanel();
+            GoldenMasterSaveGuard.Reset();
             active = window;
             window.Lock();
             return true;
@@ -360,7 +361,6 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             IEnumerator<GoldenMasterFrame> finishedJob = job;
             job = null;
             pending = null;
-            active = null;
             Action<bool> callback = onFinished;
             onFinished = null;
             try
@@ -373,6 +373,9 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 Debug.LogException(exception);
                 succeeded = false;
             }
+
+            // Only now: the job's cleanup above runs project code, and the save guard keys on a running host.
+            active = null;
 
             if (closeWindow)
             {

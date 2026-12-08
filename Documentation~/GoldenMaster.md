@@ -68,6 +68,11 @@ number.
   - a prefab or scene object has its dirty flag cleared.
 
   The entry records `dirtied` and a note per object, and `wasDirty` when the target was already dirty before drawing.
+- **Saving.** While a dump runs, its cleanup included, every asset and scene save is refused, whoever asks for it: a
+  project drawer that saves what it healed, or Unity itself. Each refused file is named once in the editor log. The
+  objects stay dirty, so the put-back above restores those in the target's file
+  ([Spikes.md, M10](Spikes.md#baseline-measurement)). An object in another file stays dirty after the dump. Revert the
+  files the log names before saving anything.
 - **Forced expansion.** Whatever the forced pass opened is closed again before its tree is released, so expansion
   state that Odin shares between trees is left as it was.
 - **Type defaults.** These are created hidden (`HideAndDontSave`). A component is added to an inactive GameObject, so
