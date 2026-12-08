@@ -234,10 +234,50 @@ whole project:
     about a second manager while two scenes are open.
   - Drawing one config dirtied it. The dump records that and unloads the asset, so nothing is saved.
 
+## A second project, from the command line (Unity 6000.3.20f1, Odin 3.3.1.13, 2026-12-08)
+
+A second production project had no `Library` on this machine. It was imported once in batch mode for Android, then
+dumped twice with `-executeMethod … RunFromCommandLine -gmQuit`, each time in a freshly started editor:
+
+- **Whole project.** Each dump has 1291 entries and a census of 317 types, with 0 errors, 0 dirtied, 0 already dirty
+  and 0 unsettled.
+- **Determinism.** The two files match line for line, 1610 lines each. Only the header's `generatedUtc` differs.
+- **Leaving the project clean.** Nothing the dump drew changed on disk. The editor session itself did:
+  - A TextMesh Pro dynamic font asset lost its atlas data. The batch import alone did the same.
+  - Two render textures and two settings files were saved again on exit with identical content. Only the line endings
+    changed, and that happens in a working copy that checks text out with CRLF. The render textures appeared only in
+    the sessions that opened the Build Settings scenes.
+
+  Restoring these files from git returned the tree to the package change alone.
+
+## A third project, on Unity 2022.3 (2022.3.62f2, Odin 3.3.1.13, 2026-12-08)
+
+This is the first dump on the 2022.3 lane. The project's Odin had Odin Validator installed and Editor Only Mode on. It
+was checked out as a git worktree in another folder and drive, imported once in batch mode for Android, then dumped
+twice from the command line, each time in a freshly started editor:
+
+- **Compile.** The package's runtime, editor and bridge assemblies compiled with no error and no warning.
+- **Whole project.** Each dump has 2685 entries and a census of 566 types:
+  - 1687 scene components, 458 prefab components, 220 sub-assets, 190 assets, 91 type defaults and 39 pairs;
+  - 0 unsettled;
+  - Odin drew 2627 entries. Project editors drew the rest.
+- **Determinism.** The two files match line for line, 3253 lines each. Only the header's `generatedUtc` differs.
+- **One error.** One type's default instance could not be created. The entry records that, and the dump goes on.
+- **127 dirtied**, in both dumps alike: 102 sub-assets, 15 assets and 10 pairs.
+  - The project has a value drawer that loads a resource reference while drawing, as in Decisions.md Q28.
+  - Its calls show up in the editor log during the dump. Whether it caused all 127 is not checked.
+  - The dump put every dirtied object back, and none of them changed on disk.
+- **Project name.** The header's `project` is the folder name, so a worktree records its own folder's name. A
+  comparison must use the same folder for both tools, or ignore the field.
+- **Leaving the project clean.** Nothing the dump drew changed on disk. The editor session saved two render-pipeline
+  assets and two settings files again on exit with identical content, and only their line endings changed. The batch
+  import did the same to fifteen asset-group files. Restoring them from git left only the package change.
+
 Still to observe:
 
-- the cost on the largest catalogs;
-- the Unity 2022.3 lane;
+- the cost on the largest catalogs, timed per object;
 - whether the progress bar's Cancel reaches the dump;
-- why drawing that config dirties it. [Decisions.md, Q28](Decisions.md#q28) shows that a value drawer which rewrites
-  its value while drawing dirties the owner on the first draw; whether that is this config's cause is not checked yet.
+- why drawing dirties the first project's config and the third project's 127 objects. [Decisions.md, Q28](Decisions.md#q28)
+  shows that a value drawer which rewrites its value while drawing dirties the owner on the first draw. Whether that
+  is the cause here is not checked yet;
+- the one project still to dump on 6000.3, once its editor is free.
