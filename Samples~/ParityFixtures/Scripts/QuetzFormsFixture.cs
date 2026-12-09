@@ -115,6 +115,9 @@ namespace PD.QuetzParityFixtures
         [HorizontalGroup("Params")] [VerticalGroup("Params/Left")] [Header("Left")] [HideLabel] public int columnLeft;
         [VerticalGroup("Params/Right")] [Header("Right")] [HideLabel] public int columnRight;
         [BoxGroup("Box")] public int boxed;
+        [TitleGroup("Titled")] public int titleGrouped;
+        [HorizontalGroup("Titled/Row"), HideLabel] public int titledRowA;
+        [HorizontalGroup("Titled/Row"), HideLabel] public int titledRowB;
         [InlineProperty] public InlineValue inlineValue;
         [InlineProperty(LabelWidth = 90)] public Row inlineRow;
         [DelayedProperty, ShowInInspector] private string DelayedName { get; set; }
@@ -130,6 +133,12 @@ namespace PD.QuetzParityFixtures
         [ListDrawerSettings(DraggableItems = false, HideAddButton = true, HideRemoveButton = true, ShowFoldout = false, ShowPaging = false)] public int[] fixedList = Array.Empty<int>();
         [ListDrawerSettings(AddCopiesLastElement = true, ShowIndexLabels = true, ShowPaging = false)] public Row[] copies = Array.Empty<Row>();
         [ListDrawerSettings(ElementColor = nameof(GetElementColor))] public int[] colored = Array.Empty<int>();
+        [ListDrawerSettings(ShowPaging = false, DraggableItems = true
+#if UNITY_EDITOR
+            , OnBeginListElementGUI = nameof(BeginElementGUI), OnEndListElementGUI = nameof(EndElementGUI)
+#endif
+        )]
+        public int[] elementCallbacks = Array.Empty<int>();
         [TableList] public List<Row> table = new List<Row>();
         [Searchable] public List<Row> searchable = new List<Row>();
         [SerializeReference, PropertyOrder(-1), HideReferenceObjectPicker] public List<IPolymorphic> polymorphic = new List<IPolymorphic>();
@@ -145,11 +154,13 @@ namespace PD.QuetzParityFixtures
         [PreviewField(ObjectFieldAlignment.Left, Height = 100)] public Texture2D previewTall;
         [PreviewField(64, ObjectFieldAlignment.Left)] public Sprite previewInt;
         [field: PreviewField(64f, ObjectFieldAlignment.Left)] [field: SerializeField] public Sprite PreviewAutoProperty { get; private set; }
+        [PreviewField] public Sprite previewDefault;
         [AssetSelector] public Material selected;
         [ShowInInspector, AssetSelector(FlattenTreeView = true)] private ScriptableObject FlatSelected { get; set; }
         [ValueDropdown(nameof(GetItems))] public int dropdown;
         [ValueDropdown(nameof(GetTypedItems))] public string typedDropdown;
         [ShowInInspector, ReadOnly] private int runtimeOnly;
+        [ShowInInspector, ReadOnly, PropertyTooltip("A tooltip on a property the inspector shows.")] private string TooltipProperty => "Hover the label.";
         [ShowInInspector, ValueDropdown(nameof(GetTypes)), OnValueChanged(nameof(OnTypeChanged)), PropertyOrder(-1)] private Type PickedType { get; set; }
 
         [Title("Callbacks")]
@@ -191,6 +202,14 @@ namespace PD.QuetzParityFixtures
         private Row CreateRow()
         {
             return new Row();
+        }
+
+        private void BeginElementGUI(int index)
+        {
+        }
+
+        private void EndElementGUI(int index)
+        {
         }
 
         private Color GetElementColor(int index)
