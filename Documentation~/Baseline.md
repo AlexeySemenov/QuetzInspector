@@ -241,9 +241,10 @@ How the budgets read the report:
 |---|---|
 | First draw ≤ 1.2 × Odin and ≤ 300 ms | `firstDraw.frameMs.median` + `firstDraw.createMs.median` per reference target, and `firstInDomain` for the warm-up. Each covers every frame until the layout held; a target whose `settleFrames` is above 1 compares only between schema 2 runs |
 | Steady ≤ 1.2 × Odin and ≤ 10 ms | `steady.frameMs.median` |
-| Fully expanded ≤ 60 ms | `expanded.frameMs.median` |
+| Fully expanded ≤ 1.2 × Odin | `expanded.frameMs.median`. There is no absolute limit: Odin itself takes 60 to 83 ms per frame for the largest catalogs measured |
 | Allocations ≤ Odin | `steady.frameBytes.median` and `frameAllocations.median` |
-| Typing ≤ 16 ms | `edit.frameMs.median`, and `editExpanded.frameMs.median` for a fully opened inspector |
+| Typing ≤ 16 ms | `edit.frameMs.median` |
+| Typing into a fully opened inspector ≤ 1.2 × Odin | `editExpanded.frameMs.median`. There is no absolute limit: Odin itself takes up to 112 ms per keystroke in the largest catalogs measured |
 | Domain reload + 30 ms at most | `reloads[].measuredMs` median, Odin run against Quetz run of the same project |
 
 `contentHeight` shows whether two runs drew the same amount. Comparing timings is meaningful only between scenarios of
