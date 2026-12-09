@@ -15,6 +15,8 @@ namespace PD.QuetzInspector
         public string CustomAddFunction;
         public string CustomRemoveElementFunction;
         public string OnTitleBarGUI;
+        public string OnBeginListElementGUI;
+        public string OnEndListElementGUI;
         public string ElementColor;
         public bool AddCopiesLastElement;
         public bool ShowFoldout = true;

@@ -7,7 +7,7 @@ Status: **0.1.0, early.**
 
 What works today:
 
-- The runtime attribute surface (38 attributes and their support types). It is frozen in
+- The runtime attribute surface (40 attributes and their support types). It is frozen in
   [`Documentation~/API.md`](Documentation~/API.md) and compiles on Unity 2022.3 and 6000.3 with C# 9.
 - The editor API types, compile-ready.
 - The fallback editors.
@@ -25,7 +25,7 @@ What is not there yet:
 Add the package by git URL, pinned to a tag:
 
 ```json
-"com.pigdog.quetzinspector": "<git url>#v0.1.0"
+"com.pd.quetzinspector": "<git url>#v0.1.0"
 ```
 
 While Odin is installed (`ODIN_INSPECTOR` is defined), the package changes no inspector. Its fallback editors switch

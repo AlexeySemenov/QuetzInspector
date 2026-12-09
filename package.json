@@ -1,12 +1,12 @@
 {
-  "name": "com.pigdog.quetzinspector",
+  "name": "com.pd.quetzinspector",
   "version": "0.1.0",
   "displayName": "Quetz Inspector",
   "description": "An inspector extender for Unity, source-compatible with a subset of Odin Inspector's attribute API, with a migration wizard.",
   "unity": "2022.3",
   "license": "MIT",
   "author": {
-    "name": "PigDog"
+    "name": "PD"
   },
   "dependencies": {},
   "samples": [

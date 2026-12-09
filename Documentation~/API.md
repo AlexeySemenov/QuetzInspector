@@ -5,6 +5,11 @@ branches of the projects that are moving off Odin: five Unity projects on 2022.3
 with a commit in the 90 days before 2026-12-07. Code was read from git objects; no branch was checked out. The counts
 in the last column are uses across those branches.
 
+Amended on purpose on 2026-12-09: four forms on two working lines had arrived with fetches after the inventory read its
+refs, and they would not have compiled. They are `TitleGroup`, `PropertyTooltip`, a parameterless `PreviewField`, and
+the `ListDrawerSettings` members `OnBeginListElementGUI` and `OnEndListElementGUI`. Their signatures come from Odin's
+public XML documentation; their counts cover those two working lines only.
+
 Rules:
 
 - Attribute names, constructor shapes and named arguments mirror Odin's public API, so a migrated file only
@@ -19,7 +24,7 @@ Rules:
 Notation: `AU(targets, AllowMultiple, Inherited)`; the default is `AU(All, false, true)`. `DAL` marks
 `[DontApplyToListElements]`: on a list field the attribute applies to the list only, never to its elements.
 
-## Attributes (38)
+## Attributes (40)
 
 | # | Attribute | AU | Constructors | Fields and properties | Forms found |
 |---|---|---|---|---|---|
@@ -55,17 +60,22 @@ Notation: `AU(targets, AllowMultiple, Inherited)`; the default is `AU(All, false
 | 30 | `TableList` | default | `()` | — | 9 |
 | 31 | `Searchable` | default, DAL | `()` | — | 2 |
 | 32 | `InlineEditor` | default | `(InlineEditorObjectFieldModes objectFieldMode)`, `(InlineEditorModes inlineEditorMode = GUIOnly, InlineEditorObjectFieldModes objectFieldMode = Boxed)` | `InlineEditorMode`, `ObjectFieldMode`, `Expanded` | `()` 12, `(CompletelyHidden)` 13, `(Expanded = b, ObjectFieldMode = m)` 2 |
-| 33 | `PreviewField` | default | `(float height, ObjectFieldAlignment alignment)`, `(ObjectFieldAlignment alignment)` | `Height`, `Alignment` | `(Right)` 14, `(Left)` 2, `(Left, Height = 100)` 2, `(64, Left)` 1, `field: (64f, Left)` 1 |
+| 33 | `PreviewField` | default | `()`, `(float height, ObjectFieldAlignment alignment)`, `(ObjectFieldAlignment alignment)` | `Height`, `Alignment` | `(Right)` 14, `(Left)` 2, `(Left, Height = 100)` 2, `(64, Left)` 1, `field: (64f, Left)` 1, `()` 1 |
 | 34 | `ValueDropdown` | default | `(string valuesGetter)` | `ValuesGetter` | `(nameof)` 12 |
 | 35 | `HideReferenceObjectPicker` | default | `()` | — | 4 |
 | 36 | `DoNotDrawAsReference` | default | `()` | — | 5 (no-op marker) |
 | 37 | `ShowInInspector` | default, not sealed | `()` | — | 47 |
 | 38 | `Button` : `ShowInInspector` | `(Method, false, false)` | `()`, `(string name)`, `(string name, ButtonSizes buttonSize)` | `Name`, `ButtonHeight`, `DirtyOnClick = true` | `()` 22, `(string)` 41, `(nameof)` 1, `(string, Large)` 2 |
+| 39 | `TitleGroup` : `PropertyGroup` | `(All, true, true)` | `(string title)` | group fields | `(string)` 1, the parent of a `HorizontalGroup("Title/Row")` path |
+| 40 | `PropertyTooltip` | default, DAL | `(string tooltip)` | `Tooltip` | 1, on a `[ShowInInspector]` property |
 
 `ListDrawerSettings` members:
 
 - Fields: `HideAddButton`, `HideRemoveButton`, `ListElementLabelName`, `CustomAddFunction`,
-  `CustomRemoveElementFunction`, `OnTitleBarGUI`, `ElementColor`, `AddCopiesLastElement`, `ShowFoldout = true`.
+  `CustomRemoveElementFunction`, `OnTitleBarGUI`, `OnBeginListElementGUI`, `OnEndListElementGUI`, `ElementColor`,
+  `AddCopiesLastElement`, `ShowFoldout = true`. The two element callbacks name a `void` method that takes the element's
+  `int` index, called before and after each element; their one use sets them inside an `#if UNITY_EDITOR` in the
+  argument list.
 - Properties that distinguish "unset" from `false`, each with a read-only `…HasValue` flag: `ShowPaging`
   (`PagingHasValue`), `DraggableItems` (`DraggableHasValue`), `NumberOfItemsPerPage`
   (`NumberOfItemsPerPageHasValue`), `DefaultExpandedState` (`DefaultExpandedStateHasValue`), `ShowIndexLabels`

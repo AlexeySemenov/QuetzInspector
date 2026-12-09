@@ -11,6 +11,10 @@ namespace PD.QuetzInspector
         public float Height;
         public ObjectFieldAlignment Alignment;
 
+        public PreviewFieldAttribute()
+        {
+        }
+
         public PreviewFieldAttribute(float height, ObjectFieldAlignment alignment)
         {
             Height = height;
