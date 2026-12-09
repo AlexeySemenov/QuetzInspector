@@ -1,7 +1,7 @@
 # Phase 0 spikes
 
 Phase 0 tested three sets of assumptions before any code that rests on them was written: those behind the migration
-wizard, the Unity internals the inspector core reads, and the measurements the performance baseline takes. The spikes ran on 2026-12-08 on Windows 11, under Unity
+wizard, the Unity internals the inspector core reads, and the measurements the performance baseline takes. The spikes ran on 2026-12-08, M11 on 2026-12-09, on Windows 11, under Unity
 6000.3.20f1 and 2022.3.62f2. Each result names the Unity versions it was seen on. Where only one version is named, the
 other was not run.
 
@@ -151,6 +151,7 @@ Both ran in an interactive editor that was not in front.
 | M8 | Does Odin draw in a window's `OnGUI` as it draws in the Inspector? | No. Take a ScriptableObject with a field carrying Unity's `[Min]`, drawn by its Odin editor under `EditorWindow.OnGUI`. On 6000.3 it came out empty: the content was 4 points tall, and its property tree's `y` positions were all NaN. On 2022.3 the `[Min]` field collapsed to zero height, so the content was 66 points instead of 86. This held with and without `BeginArea`, and with the inspector's GUI state left alone. Unity's own `PropertyField` drew the same object normally, and `[Range]` and Odin's `MinValue` were unaffected. Inside an `InspectorElement`, the container the Inspector uses, the same editor was 86 points tall on both versions, with the `[Min]` field drawn as a UI Toolkit element beside the IMGUI. Drawing inside an `IMGUIContainer` added to the window's `rootVisualElement` gave the same 86 points: Odin added its elements there, and they are drawn after the container's IMGUI. Golden masters of two real projects, re-taken in such a container, changed exactly the entries that hold a `[Min]` field, or a field whose drawer exists only in UI Toolkit. Every other entry was byte-identical. | yes | yes |
 | M9 | Does `SendEvent` reach an `IMGUIContainer` in the window? | Yes. It arrived synchronously, as a Layout and the KeyDown before `SendEvent` returned, without the container having focus. On 2022.3 this was seen through the baseline's edit cycles: all 20 cycles ran. | yes | yes |
 | M10 | Can the package keep assets from being saved while a job runs? | Yes. An `AssetModificationProcessor` whose `OnWillSaveAssets` returns no paths stopped `SaveAssetIfDirty` and `SaveAssets`. The file on disk stayed as it was, the asset stayed dirty, and unloading it brought the disk value back. Later, a test drawer that marks its object dirty and saves it on every draw tried 642 times during a baseline and 10 times during a dump. Every attempt was refused, and the file did not change. | yes | yes |
+| M11 | Is a fresh editor's first frame complete in the container host? | Not on 6000.3 for an object that Odin draws a UI Toolkit element for. Three probes with `[Min]` fields drew a first frame 4 points tall in every first-draw trial, its Repaint about half the cost of the same class without `[Min]`, and the element's layout was NaN after the frame. From the second frame on they drew in full, 1066, 1082 and 86 points. Their twins without `[Min]`, and a `[Range]` probe, were full from the first frame. An `InspectorElement` and a container sized by its content also passed over the object once with the element unlaid, 4 points tall, but UI Toolkit laid the element out before their first Repaint, which drew in full. The host's container has a fixed size, so its layout pass does not measure the content, and the element is first laid out after the host's first frame. On 2022.3 every first frame was full in all three hosts: the element reported a height of 20 before its layout. | yes | yes |
 
 ### What the baseline does because of this
 
@@ -159,6 +160,10 @@ Both ran in an interactive editor that was not in front.
   Dumps taken with the earlier `OnGUI` host had wrong geometry for every object holding such a field: on the 6000.3
   project, 573 of 1291 entries were all NaN and 123 more were partly wrong; on the 2022.3 project, 348 of 2685 had
   collapsed fields.
+- **First draws.** A fresh editor is drawn until two frames in a row have the same content height, at most 6, and the
+  frames before the repeating one are one sample (M11). A single frame would leave out, on 6000.3, the real first draw of
+  every object with a UI Toolkit element. The sum can exceed the Inspector's cost by the first frame's nearly empty
+  Repaint and one more Layout.
 - **Pictures.** It reads each picture back with `ReadPixels` during the Repaint, never from the screen (M1). The read
   runs in a second container that is drawn after everything else, the inspector's UI Toolkit elements included. Content
   taller than the window is drawn moved up one window at a time and stitched (M2).

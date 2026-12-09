@@ -27,7 +27,7 @@ Menu entries live under **Tools ▸ Quetz ▸ Baseline**:
 | Menu | Mode | Does |
 |---|---|---|
 | Measure Odin (Selected Assets) | `reference` | Measures every scenario on the selected assets and prefabs |
-| Sweep Odin (Whole Project) | `sweep` | Draws a fresh editor for every object Odin's default editor draws, and records its first frame and a few steady ones |
+| Sweep Odin (Whole Project) | `sweep` | Draws a fresh editor for every object Odin's default editor draws, and records its first draw, until the layout holds, and a few steady frames |
 | Gallery of Odin (Selected Assets) | `gallery` | Pictures the selected assets and prefabs |
 | Gallery of Odin (One Object per Type) | `gallery` | Pictures the first object of every type, in key order |
 | Measure Domain Reloads with Odin | `reloads` | Reloads the scripts five times and times each reload |
@@ -69,6 +69,16 @@ of the same commit gets the next free number.
   elements beside its IMGUI. In a plain `OnGUI` its layout of such an object breaks: NaN positions on 6000.3, collapsed
   fields on 2022.3 ([Spikes.md](Spikes.md#baseline-measurement), M8). Time spent drawing those elements is outside the
   measured passes.
+- **First draws.** On 6000.3 the host's container has a fixed size, so its layout pass does not measure the content, and
+  a UI Toolkit element that an inspector creates during a frame is laid out only after that frame. A fresh editor's
+  first frame of an object that Odin draws such an element for is therefore laid out without it: 4 points tall, its
+  Repaint drawing almost nothing. The real draw comes in the next frame ([Spikes.md](Spikes.md#baseline-measurement),
+  M11). So a first draw is every frame of the fresh editor until two frames in a row have the same content height, at
+  most 6. The frames before the one that repeats the height are summed into one sample, and the repeating frame only
+  confirms the layout. An object whose first frame is already final sums that frame alone. The Inspector also passes
+  over such an object once without the element, but lays the element out before its first Repaint. The sum can
+  therefore exceed the Inspector's cost by the first frame's nearly empty Repaint and one more Layout; in M11 that
+  Repaint cost about half the Repaint of the same class without `[Min]`.
 - **Time.** The high-resolution stopwatch around each GUI pass of the inspector's own draw call:
   - `Editor.OnInspectorGUI` on the editor path;
   - the tree's draw on the tree path.
@@ -82,8 +92,10 @@ of the same commit gets the next free number.
   - A frame's time and allocations are its last Layout before the Repaint plus the Repaint.
   - An edit cycle also counts its last Layout before the keystroke, the KeyDown itself, and the value change.
   - Extra Layouts that Unity sends for unrelated events are left out, so every frame measures the same passes.
-  - A fresh editor's first frame is the exception: every Layout before its Repaint counts. The first Layout does the
-    expensive setup, and an extra one must not replace it.
+  - A first draw is the exception: in every frame it sums, every Layout before the Repaint counts. The first Layout does
+    the expensive setup, and an extra one must not replace it.
+  - A scenario whose measured frames differ in content height gets a note naming the lowest and highest height, after
+    any other note: its samples did not all draw the same thing. An error takes the note's place, as for every note.
 - **Statistics.** Each scenario reports `n`, min, median, 90th percentile, max and mean. The median and the 90th
   percentile are nearest-rank values, so each one is a sample that was actually measured.
 - **Garbage collection.** A full collection runs before every measured block, never inside one.
@@ -92,7 +104,7 @@ of the same commit gets the next free number.
 
 | Scenario | Path | What it is |
 |---|---|---|
-| `firstInDomain` | editor | The first of five trials. Each trial creates the editor Unity picks, draws one frame and destroys the editor. Only the run's first target meets a fresh domain, so only its trial includes the inspector's one-time warm-up. For a later target, the trial is that object's first draw after the earlier targets. Targets are measured in the order they are named, so name the heaviest first |
+| `firstInDomain` | editor | The first of five trials. Each trial creates the editor Unity picks, draws it until its layout holds and destroys the editor. `settleFrames` is the most frames one trial summed, and `firstHeight` the content height of the last trial's first frame. Only the run's first target meets a fresh domain, so only its trial includes the inspector's one-time warm-up. For a later target, the trial is that object's first draw after the earlier targets. Targets are measured in the order they are named, so name the heaviest first |
 | `firstDraw` | editor | Trials two to five: what selecting the object costs once the inspector is warm. `createMs` is `Editor.CreateEditor` alone |
 | `steady` | editor | One editor, 10 warm-up frames, then 60 measured frames |
 | `steadyTree` | tree | The same on the bare property tree. Compared with `steady`, it shows what the editor around the tree costs |
@@ -113,8 +125,12 @@ What an edit cycle measures:
 
 ### Sweep
 
-Every asset, sub-asset and prefab component that the tool draws gets one fresh editor, one frame and five steady
-frames. The golden master's type walk picks these objects. Two kinds are left out, with `measured: false`:
+Every asset, sub-asset and prefab component that the tool draws gets one fresh editor: a first draw until its layout
+holds, then five steady frames. They are the frame that confirmed the layout and four more, or five new frames after a
+first draw that did not settle. `firstFrames` says how many
+frames the first draw summed, `firstHeight` gives its first frame's height, and `firstUnsettled` marks a first draw that
+reached 6 frames without settling. The summary counts the first draws that needed more than one frame and lists the
+slowest of them. The golden master's type walk picks these objects. Two kinds are left out, with `measured: false`:
 
 - objects that a project editor draws, because creating that editor runs its `OnEnable`;
 - scene objects.
@@ -223,7 +239,7 @@ How the budgets read the report:
 
 | Budget | Read from |
 |---|---|
-| First draw ≤ 1.2 × Odin and ≤ 300 ms | `firstDraw.frameMs.median` + `firstDraw.createMs.median` per reference target, and `firstInDomain` for the warm-up |
+| First draw ≤ 1.2 × Odin and ≤ 300 ms | `firstDraw.frameMs.median` + `firstDraw.createMs.median` per reference target, and `firstInDomain` for the warm-up. Each covers every frame until the layout held; a target whose `settleFrames` is above 1 compares only between schema 2 runs |
 | Steady ≤ 1.2 × Odin and ≤ 10 ms | `steady.frameMs.median` |
 | Fully expanded ≤ 60 ms | `expanded.frameMs.median` |
 | Allocations ≤ Odin | `steady.frameBytes.median` and `frameAllocations.median` |
@@ -231,7 +247,7 @@ How the budgets read the report:
 | Domain reload + 30 ms at most | `reloads[].measuredMs` median, Odin run against Quetz run of the same project |
 
 `contentHeight` shows whether two runs drew the same amount. Comparing timings is meaningful only between scenarios of
-similar height.
+similar height. For a first draw it is the height the layout settled at; `firstHeight` is where it started.
 
 ## Record format
 
@@ -239,10 +255,10 @@ The structures are in `Editor/Diagnostics/BaselineSchema.cs`.
 
 | Record | Content |
 |---|---|
-| report | `schema`; tool and version; `mode`; project, branch, commit, `workingTreeDirty`; Unity; inspector width; scope; `generatedUtc`; `machine`; `parameters` (the sample sizes); `settings`; `targets`, `sweep`, `reloads` or `images` by mode; `notes`; `cancelled` |
+| report | `schema` (2 since first draws count every frame until the layout holds; 1 counted the first frame only); tool and version; `mode`; project, branch, commit, `workingTreeDirty`; Unity; inspector width; scope; `generatedUtc`; `machine`; `parameters` (the sample sizes, `maxFirstDrawFrames` among them); `settings`; `targets`, `sweep`, `reloads` or `images` by mode; `notes`; `cancelled` |
 | `targets[]` | `key` (the golden master's key), kind, type, asset path, `editorType`, `targetCount`, `editedProperty`, `editedExpandedProperty`, `dirtied`, `error`, `notes`, `scenarios[]` |
-| `scenarios[]` | `name`, `path` (`editor` or `tree`), `samples`, `contentHeight`, and statistics for `createMs`, `layoutMs`, `repaintMs`, `eventMs`, `applyMs`, `frameMs`, `frameBytes`, `frameAllocations`; `error` |
-| `sweep[]` | key, kind, type, `editorType`, `measured`, `firstOfType`, `createMs`, `firstMs`, `firstBytes`, `steadyMs` and `steadyBytes` (medians), `contentHeight`, `dirtied`, `error` |
+| `scenarios[]` | `name`, `path` (`editor` or `tree`), `samples`, `contentHeight`, `settleFrames` and `firstHeight` (first draws only, 0 elsewhere), and statistics for `createMs`, `layoutMs`, `repaintMs`, `eventMs`, `applyMs`, `frameMs`, `frameBytes`, `frameAllocations`; `error` |
+| `sweep[]` | key, kind, type, `editorType`, `measured`, `firstOfType`, `createMs`, `firstMs`, `firstBytes`, `firstFrames`, `firstHeight`, `firstUnsettled`, `steadyMs` and `steadyBytes` (medians), `contentHeight` (the steady height), `dirtied`, `error` |
 | `reloads[]` | `measuredMs`, `unityTotalMs`, `unitySteps` (name and milliseconds) |
 | `images[]` | key, kind, type, asset path, `editorType`, `state`, `path`, `file`, width and height in pixels, `contentHeight` in points, `truncated`, `error` |
 
@@ -283,11 +299,28 @@ editors were open on the machine throughout, so the timings are a first look, no
 - **Domain reloads.** A reload took about 3.0 s on both projects.
 
 The first runs exposed the host problem behind M8: on the 6000.3 project, 119 swept objects had drawn nothing. After the
-host moved into a container, the sweep found none.
+host moved into a container, their steady frames drew in full. Their first frames still did not. The schema 1 sweep
+could not show it, because it records the steady height. A schema 1 reference trial drew one frame only: it reported
+the 4-point height and the cost of that nearly empty frame, never the real draw. Two more production projects on 6000.3
+followed. In one of them, reference mode showed it: its two targets with `[Min]` fields drawn by default had a first
+frame 4 points tall, against 759 and 480 points steady. Small probes then confirmed it on 6000.3 for every probe that
+draws a `[Min]` field by default, and found nothing of the kind on 2022.3 ([Spikes.md](Spikes.md#baseline-measurement),
+M11). Such a field is drawn by 119 of the first project's 611 swept objects, by 64 of that project's 97, and by none of
+the other's 473. Schema 2 counts their first draws until the layout holds.
+
+Schema 2 then ran on the probes on both versions, in reference and sweep mode:
+
+- On 6000.3, each probe that draws a `[Min]` field summed 2 frames, from 4 points to its full height. The first draw
+  in a fresh domain of the tallest one rose from 137 ms to 157 ms: the real first Repaint is now inside it.
+- Probes whose first frame was final summed 1 frame, and their numbers stayed within run-to-run noise of schema 1.
+  On 2022.3 that held for every probe.
+- A parity fixture gained 20 points of content in its second frame on both versions, with no `[Min]` involved. Its
+  first draw summed 2 frames there as well.
 
 Not yet validated:
 
 - pixels per point other than 1;
+- a first draw that does not settle within 6 frames: no object has produced one yet;
 - a picture taller than 16000 px;
 - an edit cycle whose field sits on a path with `OnValueChanged`. Such fields are skipped, so a typing cost that
   includes a change callback is not measured yet.

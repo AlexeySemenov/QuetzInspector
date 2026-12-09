@@ -90,24 +90,26 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 text.AppendLine();
                 text.AppendLine("## Reference targets");
                 text.AppendLine();
-                text.AppendLine("Milliseconds per frame (a Layout and a Repaint; an edit cycle adds a keystroke's Layout and KeyDown and the change), and managed allocations per frame.");
+                text.AppendLine("Milliseconds per frame (a Layout and a Repaint; an edit cycle adds a keystroke's Layout and KeyDown and the change), and managed allocations per frame. " +
+                    "A first draw counts every frame until its layout held: Frames says how many at most, and Height starts with its first frame's height when that differed.");
                 text.AppendLine();
-                text.AppendLine("| Target | Scenario | Path | n | Median ms | p90 ms | Max ms | Create ms | KB per frame | Allocations | Height | Note |");
-                text.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|");
+                text.AppendLine("| Target | Scenario | Path | n | Frames | Median ms | p90 ms | Max ms | Create ms | KB per frame | Allocations | Height | Note |");
+                text.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|");
                 foreach (BaselineTarget target in report.targets)
                 {
                     string name = $"`{target.assetPath}` {target.type}{(target.dirtied ? " (dirtied)" : string.Empty)}";
                     if (target.error != null)
                     {
-                        text.AppendLine($"| {name} | | | | | | | | | | | {Cell(target.error)} |");
+                        text.AppendLine($"| {name} | | | | | | | | | | | | {Cell(target.error)} |");
                         continue;
                     }
 
                     foreach (BaselineScenario scenario in target.scenarios)
                     {
-                        text.AppendLine($"| {name} | {scenario.name} | {scenario.path} | {scenario.samples} | {Number(scenario.frameMs.median)} | {Number(scenario.frameMs.p90)} | " +
-                            $"{Number(scenario.frameMs.max)} | {(scenario.createMs.n > 0 ? Number(scenario.createMs.median) : string.Empty)} | {Number(scenario.frameBytes.median / 1024d)} | " +
-                            $"{Number(scenario.frameAllocations.median)} | {Number(scenario.contentHeight)} | {Cell(scenario.error)} |");
+                        text.AppendLine($"| {name} | {scenario.name} | {scenario.path} | {scenario.samples} | {(scenario.settleFrames > 0 ? Number(scenario.settleFrames) : string.Empty)} | " +
+                            $"{Number(scenario.frameMs.median)} | {Number(scenario.frameMs.p90)} | {Number(scenario.frameMs.max)} | " +
+                            $"{(scenario.createMs.n > 0 ? Number(scenario.createMs.median) : string.Empty)} | {Number(scenario.frameBytes.median / 1024d)} | " +
+                            $"{Number(scenario.frameAllocations.median)} | {Height(scenario.settleFrames, scenario.firstHeight, scenario.contentHeight)} | {Cell(scenario.error)} |");
                         name = string.Empty;
                     }
                 }
@@ -118,8 +120,17 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 List<BaselineSweepEntry> measured = report.sweep.FindAll(entry => entry.measured && entry.error == null);
                 text.AppendLine();
                 text.AppendLine($"## Sweep: {measured.Count} measured of {report.sweep.Count}");
-                AppendSlowest(text, measured, "first draws", entry => entry.firstMs);
-                AppendSlowest(text, measured, "steady frames", entry => entry.steadyMs);
+                List<BaselineSweepEntry> settling = measured.FindAll(entry => entry.firstFrames > 1);
+                int unsettled = measured.FindAll(entry => entry.firstUnsettled).Count;
+                text.AppendLine();
+                text.AppendLine($"{settling.Count} first draws needed more than one frame; {unsettled} of them did not settle within " +
+                    $"{report.parameters.maxFirstDrawFrames} frames, and all their frames were counted.");
+                AppendSlowest(text, measured, "first draws", entry => entry.firstMs, true);
+                AppendSlowest(text, measured, "steady frames", entry => entry.steadyMs, false);
+                if (settling.Count > 0)
+                {
+                    AppendSlowest(text, settling, "first draws that needed more than one frame", entry => entry.firstMs, true);
+                }
                 List<BaselineSweepEntry> failed = report.sweep.FindAll(entry => entry.error != null);
                 if (failed.Count > 0)
                 {
@@ -153,7 +164,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             return text.ToString();
         }
 
-        private static void AppendSlowest(StringBuilder text, List<BaselineSweepEntry> entries, string what, Func<BaselineSweepEntry, double> value)
+        private static void AppendSlowest(StringBuilder text, List<BaselineSweepEntry> entries, string what, Func<BaselineSweepEntry, double> value, bool firstDraws)
         {
             List<BaselineSweepEntry> sorted = new List<BaselineSweepEntry>(entries);
             sorted.Sort((a, b) => value(b).CompareTo(value(a)));
@@ -167,14 +178,28 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             text.AppendLine();
             text.AppendLine($"### Slowest {Math.Min(SlowestCount, sorted.Count)} {what} (median {Number(stat.median)} ms, p90 {Number(stat.p90)} ms)");
             text.AppendLine();
-            text.AppendLine("| Key | Type | ms | KB | Height | First of its type |");
-            text.AppendLine("|---|---|---|---|---|---|");
+            text.AppendLine(firstDraws ? "| Key | Type | ms | KB | Frames | Height | First of its type |" : "| Key | Type | ms | KB | Height | First of its type |");
+            text.AppendLine(firstDraws ? "|---|---|---|---|---|---|---|" : "|---|---|---|---|---|---|");
             for (int i = 0; i < sorted.Count && i < SlowestCount; i++)
             {
                 BaselineSweepEntry entry = sorted[i];
-                double bytes = what == "first draws" ? entry.firstBytes : entry.steadyBytes;
-                text.AppendLine($"| `{entry.key}` | {entry.type} | {Number(value(entry))} | {Number(bytes / 1024d)} | {Number(entry.contentHeight)} | {(entry.firstOfType ? "yes" : string.Empty)} |");
+                string first = entry.firstOfType ? "yes" : string.Empty;
+                if (firstDraws)
+                {
+                    text.AppendLine($"| `{entry.key}` | {entry.type} | {Number(value(entry))} | {Number(entry.firstBytes / 1024d)} | {Number(entry.firstFrames)} | " +
+                        $"{Height(entry.firstFrames, entry.firstHeight, entry.contentHeight)} | {first} |");
+                }
+                else
+                {
+                    text.AppendLine($"| `{entry.key}` | {entry.type} | {Number(value(entry))} | {Number(entry.steadyBytes / 1024d)} | {Number(entry.contentHeight)} | {first} |");
+                }
             }
+        }
+
+        /// <summary>A content height, preceded by the first frame's height when a first draw needed more frames and started at another height.</summary>
+        private static string Height(int frames, float firstHeight, float height)
+        {
+            return frames > 1 && !Mathf.Approximately(firstHeight, height) ? $"{Number(firstHeight)} → {Number(height)}" : Number(height);
         }
 
         private static string Index(BaselineReport report)

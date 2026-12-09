@@ -9,7 +9,8 @@ namespace PD.QuetzInspector.Editor.Diagnostics
     [Serializable]
     internal sealed class BaselineReport
     {
-        public const int CurrentSchema = 1;
+        // 2: a first draw counts every frame until its layout holds; schema 1 counted only the first frame.
+        public const int CurrentSchema = 2;
 
         public string record = "baseline";
         public int schema = CurrentSchema;
@@ -56,6 +57,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
     internal sealed class BaselineParameters
     {
         public int firstDrawTrials;
+        public int maxFirstDrawFrames;
         public int warmupFrames;
         public int measuredFrames;
         public int editCycles;
@@ -84,7 +86,8 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
     /// <summary>
     /// One way of drawing a target. A frame is one Layout and one Repaint; an edit cycle adds a keystroke's Layout and KeyDown
-    /// before them and the value change between. Times are milliseconds, allocations bytes on the main thread.
+    /// before them and the value change between. A first draw is every frame of a fresh editor until its layout holds. Times
+    /// are milliseconds, allocations bytes on the main thread.
     /// </summary>
     [Serializable]
     internal sealed class BaselineScenario
@@ -93,6 +96,12 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         public string path;
         public int samples;
         public float contentHeight;
+
+        /// <summary>First draws only: the most frames one trial summed before its layout held, 1 when its first frame was final; 0 elsewhere.</summary>
+        public int settleFrames;
+
+        /// <summary>First draws only: the content height of the last trial's first frame, which differs from contentHeight when the layout changed after it.</summary>
+        public float firstHeight;
         public BaselineStat createMs = new BaselineStat();
         public BaselineStat layoutMs = new BaselineStat();
         public BaselineStat repaintMs = new BaselineStat();
@@ -128,6 +137,15 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         public double createMs;
         public double firstMs;
         public double firstBytes;
+
+        /// <summary>How many frames the first draw summed before its layout held; 1 when its first frame was final.</summary>
+        public int firstFrames;
+
+        /// <summary>The content height of the first draw's first frame.</summary>
+        public float firstHeight;
+
+        /// <summary>The first draw ran out of frames before two in a row had the same height; all of them were counted.</summary>
+        public bool firstUnsettled;
         public double steadyMs;
         public double steadyBytes;
         public float contentHeight;

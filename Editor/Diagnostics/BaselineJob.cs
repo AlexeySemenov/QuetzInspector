@@ -20,6 +20,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         public string Mode;
         public IReadOnlyList<string> Scope;
         public int FirstDrawTrials = 5;
+        public int MaxFirstDrawFrames = 6;
         public int WarmupFrames = 10;
         public int MeasuredFrames = 60;
         public int EditCycles = 20;
@@ -31,6 +32,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         public void Describe(BaselineParameters parameters)
         {
             parameters.firstDrawTrials = FirstDrawTrials;
+            parameters.maxFirstDrawFrames = MaxFirstDrawFrames;
             parameters.warmupFrames = WarmupFrames;
             parameters.measuredFrames = MeasuredFrames;
             parameters.editCycles = EditCycles;
@@ -322,7 +324,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             return scenario;
         }
 
-        /// <summary>One trial: create the editor Unity picks, draw its first frame, destroy it.</summary>
+        /// <summary>One trial: create the editor Unity picks, draw it until its layout holds, destroy it.</summary>
         private IEnumerable<GoldenMasterFrame> FirstDraw(Object[] objects, FrameLog log)
         {
             Collect();
@@ -334,7 +336,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
             try
             {
-                foreach (GoldenMasterFrame frame in Frames(editor.OnInspectorGUI, 1, log, null, true))
+                foreach (GoldenMasterFrame frame in FirstFrames(editor.OnInspectorGUI, log, null))
                 {
                     yield return frame;
                 }
@@ -798,14 +800,15 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             {
                 if (editor != null)
                 {
-                    foreach (GoldenMasterFrame frame in Frames(editor.OnInspectorGUI, 1, first, null, true))
+                    foreach (GoldenMasterFrame frame in FirstFrames(editor.OnInspectorGUI, first, steady))
                     {
                         yield return frame;
                     }
 
                     if (first.Error == null)
                     {
-                        foreach (GoldenMasterFrame frame in Frames(editor.OnInspectorGUI, options.SweepFrames - 1, steady))
+                        // The frame that confirmed the first draw's layout is already the first steady one.
+                        foreach (GoldenMasterFrame frame in Frames(editor.OnInspectorGUI, options.SweepFrames - 1 - steady.Samples, steady))
                         {
                             yield return frame;
                         }
@@ -822,6 +825,9 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 entry.createMs = first.CreateMilliseconds.Count > 0 ? first.CreateMilliseconds[0] : 0d;
                 entry.firstMs = first.FrameMedian(false);
                 entry.firstBytes = first.FrameMedian(true);
+                entry.firstFrames = first.SettleFrames;
+                entry.firstHeight = first.FirstHeight;
+                entry.firstUnsettled = first.Unsettled;
                 entry.steadyMs = steady.FrameMedian(false);
                 entry.steadyBytes = steady.FrameMedian(true);
                 entry.contentHeight = steady.Height > 0f ? steady.Height : first.Height;
@@ -833,10 +839,9 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
         /// <summary>
         /// <paramref name="count"/> frames drawing <paramref name="draw"/>. Frames are recorded in <paramref name="log"/> when it is
-        /// given; <paramref name="errors"/>, or the log itself, receives a frame's failure, which ends the run. A <paramref name="cold"/>
-        /// frame is a fresh editor's first, whose every Layout counts.
+        /// given; <paramref name="errors"/>, or the log itself, receives a frame's failure, which ends the run.
         /// </summary>
-        private IEnumerable<GoldenMasterFrame> Frames(Action draw, int count, FrameLog log, FrameLog errors = null, bool cold = false)
+        private IEnumerable<GoldenMasterFrame> Frames(Action draw, int count, FrameLog log, FrameLog errors = null)
         {
             FrameLog failures = errors ?? log;
             for (int i = 0; i < count; i++)
@@ -849,8 +854,51 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                     yield break;
                 }
 
-                log?.AddFrame(passes, frame.ContentHeight, cold);
+                log?.AddFrame(passes, frame.ContentHeight);
             }
+        }
+
+        /// <summary>
+        /// A fresh editor's first draw: frames until two in a row have the same content height, at most
+        /// <see cref="BaselineOptions.MaxFirstDrawFrames"/>. The frames before the one that repeats the height are one sample in
+        /// <paramref name="log"/>, with every Layout of each counted. The repeating frame only confirms the layout; it is recorded
+        /// in <paramref name="confirmed"/> as a steady frame when one is given. On Unity 6000.3 the host's fixed-size container
+        /// lays out a UI Toolkit element that an inspector creates during a frame only after that frame, so the first frame of an
+        /// object drawing one can be laid out without it and draw almost nothing.
+        /// </summary>
+        private IEnumerable<GoldenMasterFrame> FirstFrames(Action draw, FrameLog log, FrameLog confirmed)
+        {
+            List<List<BaselineSample>> frames = new List<List<BaselineSample>>();
+            float firstHeight = 0f;
+            float previous = float.NaN;
+            for (int i = 0; i < options.MaxFirstDrawFrames; i++)
+            {
+                List<BaselineSample> passes = new List<BaselineSample>();
+                GoldenMasterFrame frame = new GoldenMasterFrame { Draw = meter.Measured(draw, passes) };
+                yield return frame;
+                if (!log.Accept(frame))
+                {
+                    yield break;
+                }
+
+                // Approximately is false for NaN and infinity, so a layout that produced no height never settles.
+                if (i > 0 && Mathf.Approximately(frame.ContentHeight, previous))
+                {
+                    log.AddFirstDraw(frames, firstHeight, previous, true);
+                    confirmed?.AddFrame(passes, frame.ContentHeight);
+                    yield break;
+                }
+
+                if (i == 0)
+                {
+                    firstHeight = frame.ContentHeight;
+                }
+
+                frames.Add(passes);
+                previous = frame.ContentHeight;
+            }
+
+            log.AddFirstDraw(frames, firstHeight, previous, false);
         }
 
         private UnityEditor.Editor CreateEditor(Object[] objects, FrameLog log)
@@ -1184,9 +1232,23 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             private readonly List<double> frameBytes = new List<double>();
             private readonly List<double> frameAllocations = new List<double>();
 
+            private float lowestHeight = float.PositiveInfinity;
+            private float highestHeight = float.NegativeInfinity;
+
             public string Error;
             public string Note;
             public float Height;
+
+            /// <summary>First draws only: the content height of the last recorded first draw's first frame.</summary>
+            public float FirstHeight;
+
+            /// <summary>First draws only: the most frames one first draw summed before its layout held; 1 when the first frame was final.</summary>
+            public int SettleFrames;
+
+            /// <summary>First draws only: a first draw ran out of frames before two in a row had the same height.</summary>
+            public bool Unsettled;
+
+            public int Samples => frameMs.Count;
 
             public void AddCreate(BaselineSample sample)
             {
@@ -1212,11 +1274,8 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 return Error == null && !GoldenMasterHost.IsCancelRequested;
             }
 
-            /// <summary>
-            /// Adds a frame's last Layout and its Repaint. In a <paramref name="cold"/> frame every Layout before the Repaint counts
-            /// instead: the first one does the expensive setup, and a second one that Unity sends must not replace it.
-            /// </summary>
-            public void AddFrame(List<BaselineSample> passes, float height, bool cold)
+            /// <summary>Adds a frame's last Layout and its Repaint.</summary>
+            public void AddFrame(List<BaselineSample> passes, float height)
             {
                 Split(passes, out _, out _, out BaselineSample? layout, out BaselineSample? repaint);
                 if (layout == null || repaint == null)
@@ -1224,16 +1283,47 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                     return;
                 }
 
-                if (cold)
-                {
-                    layout = AllLayouts(passes);
-                }
-
-                Height = height;
+                SetHeight(height);
                 layoutMs.Add(layout.Value.Milliseconds);
                 repaintMs.Add(repaint.Value.Milliseconds);
                 frameMs.Add(layout.Value.Milliseconds + repaint.Value.Milliseconds);
                 AddAllocations(layout.Value, repaint.Value, default, default, false);
+            }
+
+            /// <summary>
+            /// Adds one first draw as one sample: every Layout before each frame's Repaint, and the Repaint, of every frame in
+            /// <paramref name="frames"/>. A fresh editor's first Layout does the expensive setup, and a second one that Unity sends
+            /// must not replace it.
+            /// </summary>
+            public void AddFirstDraw(List<List<BaselineSample>> frames, float firstHeight, float height, bool settled)
+            {
+                BaselineSample layout = new BaselineSample { Pass = EventType.Layout, AllocationsValid = true };
+                BaselineSample repaint = new BaselineSample { Pass = EventType.Repaint, AllocationsValid = true };
+                foreach (List<BaselineSample> passes in frames)
+                {
+                    Split(passes, out _, out _, out BaselineSample? lastLayout, out BaselineSample? paint);
+                    if (lastLayout == null || paint == null)
+                    {
+                        return;
+                    }
+
+                    layout = Sum(layout, AllLayouts(passes));
+                    repaint = Sum(repaint, paint.Value);
+                }
+
+                FirstHeight = firstHeight;
+                SettleFrames = Math.Max(SettleFrames, frames.Count);
+                if (!settled)
+                {
+                    Unsettled = true;
+                    Note ??= $"A first draw did not settle within {frames.Count} frames; all of them were counted.";
+                }
+
+                SetHeight(height);
+                layoutMs.Add(layout.Milliseconds);
+                repaintMs.Add(repaint.Milliseconds);
+                frameMs.Add(layout.Milliseconds + repaint.Milliseconds);
+                AddAllocations(layout, repaint, default, default, false);
             }
 
             public void AddEdit(List<BaselineSample> passes, BaselineSample apply, float height)
@@ -1245,7 +1335,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                     return;
                 }
 
-                Height = height;
+                SetHeight(height);
                 double eventPass = preLayout.Value.Milliseconds + sent.Value.Milliseconds;
                 eventMs.Add(eventPass);
                 applyMs.Add(apply.Milliseconds);
@@ -1269,8 +1359,17 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
             public void Summarize(BaselineScenario scenario)
             {
+                // A layout that changes between measured frames means the samples did not all draw the same thing.
+                if (lowestHeight <= highestHeight && !Mathf.Approximately(lowestHeight, highestHeight))
+                {
+                    string heights = $"The content height changed between measured frames, from {Points(lowestHeight)} to {Points(highestHeight)} points.";
+                    Note = Note == null ? heights : $"{Note} {heights}";
+                }
+
                 scenario.samples = frameMs.Count;
                 scenario.contentHeight = Height;
+                scenario.settleFrames = SettleFrames;
+                scenario.firstHeight = FirstHeight;
                 scenario.createMs = BaselineStats.Of(CreateMilliseconds);
                 scenario.layoutMs = BaselineStats.Of(layoutMs);
                 scenario.repaintMs = BaselineStats.Of(repaintMs);
@@ -1294,6 +1393,21 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 frameAllocations.Add(layout.Allocations + repaint.Allocations + events.Allocations + apply.Allocations);
             }
 
+            private void SetHeight(float height)
+            {
+                Height = height;
+                if (!float.IsNaN(height) && !float.IsInfinity(height))
+                {
+                    lowestHeight = Math.Min(lowestHeight, height);
+                    highestHeight = Math.Max(highestHeight, height);
+                }
+            }
+
+            private static string Points(float value)
+            {
+                return value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+            }
+
             private static BaselineSample AllLayouts(List<BaselineSample> passes)
             {
                 BaselineSample sum = new BaselineSample { Pass = EventType.Layout, AllocationsValid = true };
@@ -1306,13 +1420,19 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
                     if (pass.Pass == EventType.Layout)
                     {
-                        sum.Milliseconds += pass.Milliseconds;
-                        sum.Bytes += pass.Bytes;
-                        sum.Allocations += pass.Allocations;
-                        sum.AllocationsValid &= pass.AllocationsValid;
+                        sum = Sum(sum, pass);
                     }
                 }
 
+                return sum;
+            }
+
+            private static BaselineSample Sum(BaselineSample sum, BaselineSample pass)
+            {
+                sum.Milliseconds += pass.Milliseconds;
+                sum.Bytes += pass.Bytes;
+                sum.Allocations += pass.Allocations;
+                sum.AllocationsValid &= pass.AllocationsValid;
                 return sum;
             }
 
