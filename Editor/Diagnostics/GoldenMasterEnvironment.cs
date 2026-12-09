@@ -1,12 +1,10 @@
 using System;
-using System.ComponentModel;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using PD.QuetzInspector.Editor.Utilities;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using Debug = UnityEngine.Debug;
 
 namespace PD.QuetzInspector.Editor.Diagnostics
 {
@@ -150,33 +148,9 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
         private static string RunGit(string arguments)
         {
-            ProcessStartInfo info = new ProcessStartInfo("git", arguments)
-            {
-                WorkingDirectory = ProjectRoot,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-
-            try
-            {
-                using (Process process = Process.Start(info))
-                {
-                    if (process == null)
-                    {
-                        return string.Empty;
-                    }
-
-                    string output = process.StandardOutput.ReadToEnd();
-                    return process.WaitForExit(GitTimeoutMilliseconds) && process.ExitCode == 0 ? output.Trim() : string.Empty;
-                }
-            }
-            catch (Exception exception) when (exception is Win32Exception || exception is InvalidOperationException)
-            {
-                // Without git the header simply carries no commit.
-                return string.Empty;
-            }
+            // Without git the header simply carries no commit.
+            GitResult result = GitRunner.Run(ProjectRoot, arguments, GitTimeoutMilliseconds);
+            return result.Succeeded ? result.StandardOutput.Trim() : string.Empty;
         }
     }
 }

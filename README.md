@@ -14,11 +14,15 @@ What works today:
 - The Odin golden-master dumper, which records what Odin draws so the Quetz inspector can be compared with it.
 - The Odin performance baseline and screenshot gallery, which record what Odin's drawing costs and looks like
   ([`Documentation~/Baseline.md`](Documentation~/Baseline.md)).
+- The first two steps of the migration wizard, **Analyze** and **Code transfer**, with a backup, a rollback, a compile gate
+  and an Android player-scripts check, in a window and on the command line
+  ([`Documentation~/Migration.md`](Documentation~/Migration.md)).
 
 What is not there yet:
 
 - The property tree. Every inspector still draws as Unity's default.
-- The migration wizard.
+- The rest of the migration wizard: the snapshot before the change, the removal of Odin, the before/after reference
+  audit and the clean-up of Odin's traces.
 
 ## Install
 
@@ -37,6 +41,7 @@ on when Odin and its define are removed.
 |---|---|---|
 | `Runtime/` | `PD.QuetzInspector` | Attributes and support types; all platforms, stripped from players by `[Conditional("UNITY_EDITOR")]` |
 | `Editor/` | `PD.QuetzInspector.Editor` | Editors, drawers and IMGUI helpers; all platforms with `defineConstraints: UNITY_EDITOR`, because runtime files call it under `#if UNITY_EDITOR` |
+| `Migration/` | `PD.QuetzInspector.Migration` | The migration wizard (see `Documentation~/Migration.md`); Editor only, references only this package's assemblies, so it runs while the project's own code does not compile |
 | `OdinBridge/` | `PD.QuetzInspector.OdinBridge` | Odin golden-master dumper, drawer-settings survey, performance baseline and gallery; Editor only, compiled while `ODIN_INSPECTOR` is defined (see `Documentation~/GoldenMaster.md` and `Documentation~/Baseline.md`) |
 | `Samples~/ParityFixtures` | — | One asset per supported form; compiles with Odin and with Quetz |
 | `Documentation~/` | — | The frozen API and design notes |

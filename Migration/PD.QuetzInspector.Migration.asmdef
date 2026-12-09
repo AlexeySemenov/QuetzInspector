@@ -1,0 +1,19 @@
+{
+    "name": "PD.QuetzInspector.Migration",
+    "rootNamespace": "PD.QuetzInspector.Migration",
+    "references": [
+        "GUID:10249b7f38bd4f4bbe69660836d40782",
+        "GUID:e8eb0aeb135b45ea9a7cdbb41b49260e"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
