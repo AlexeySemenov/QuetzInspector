@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PD.QuetzInspector.Migration.Mapping;
 using PD.QuetzInspector.Migration.Rewrite;
+using PD.QuetzInspector.Migration.Steps;
 
 namespace PD.QuetzInspector.Migration.State
 {
@@ -78,7 +79,12 @@ namespace PD.QuetzInspector.Migration.State
         public string allowedBranch = string.Empty;
 
         public AnalyzeRecord analyze = new AnalyzeRecord();
+        public SnapshotRecord snapshot = new SnapshotRecord();
         public CodeTransferRecord code = new CodeTransferRecord();
+        public RemovalRecord removal = new RemovalRecord();
+        public VerifyRecord verify = new VerifyRecord();
+        public CleanupRecord cleanup = new CleanupRecord();
+        public GuardRecord guard = new GuardRecord();
         public PlayerScriptsRecord playerScripts = new PlayerScriptsRecord();
         public string updatedUtc = string.Empty;
     }

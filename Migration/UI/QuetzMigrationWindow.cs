@@ -8,6 +8,7 @@ using PD.QuetzInspector.Migration.Analysis;
 using PD.QuetzInspector.Migration.Context;
 using PD.QuetzInspector.Migration.Reports;
 using PD.QuetzInspector.Migration.State;
+using PD.QuetzInspector.Migration.Steps;
 using PD.QuetzInspector.Migration.Transfer;
 using UnityEditor;
 using UnityEngine;
@@ -15,10 +16,11 @@ using UnityEngine;
 namespace PD.QuetzInspector.Migration.UI
 {
     /// <summary>
-    /// The migration wizard: a header line, the seven steps with a status colour each (Analyze and Code transfer active in this
-    /// phase), the Android player-scripts check, and the findings of the selected step. Every step runs from a delayed call, outside
-    /// OnGUI, because a transfer imports and compiles synchronously. The colours come from state.json, so they survive domain
-    /// reloads and restarts; the window is disabled during play mode, compilation, a golden-master dump or a baseline.
+    /// The migration wizard: a header line, the seven steps with a status colour each, the rollback of the whole migration, the
+    /// Android player-scripts check, and the findings of the selected step. Every step runs from a delayed call, outside OnGUI,
+    /// because the transfer and the removal import and compile synchronously; the snapshot and verify run on, drawing inspectors in
+    /// a host window. The colours come from state.json, so they survive domain reloads and restarts; the window is disabled during
+    /// play mode, compilation, a golden-master dump or a baseline.
     /// </summary>
     internal sealed class QuetzMigrationWindow : EditorWindow
     {
@@ -26,15 +28,20 @@ namespace PD.QuetzInspector.Migration.UI
         private const string DataNote = "Odin still draws these types and no longer sees the Quetz attributes; this branch is for compiling and builds, not for editing data.";
         private const double FocusRefreshSeconds = 5d;
         private const int AnalyzeTab = 0;
-        private const int CodeTab = 1;
-        private const int PlayerScriptsTab = 2;
+        private const int SnapshotTab = 1;
+        private const int CodeTab = 2;
+        private const int RemovalTab = 3;
+        private const int VerifyTab = 4;
+        private const int CleanupTab = 5;
+        private const int GuardTab = 6;
+        private const int PlayerScriptsTab = 7;
         private const int MaxDialogLines = 12;
 
-        private static readonly string[] Tabs = { "Analyze", "Code transfer", "Player scripts" };
+        private static readonly string[] Tabs = { "Analyze", "Snapshot", "Code", "Remove", "Verify", "Cleanup", "Guard", "Player scripts" };
 
         private static readonly string[] StepTitles =
         {
-            "1 Analyze", "2 Snapshot before", "3 Code transfer", "4 Remove Odin", "5 Asset references", "6 Verify after", "7 Trace cleanup"
+            "1 Analyze", "2 Snapshot before", "3 Code transfer", "4 Remove Odin", "5 Verify after", "6 Trace cleanup", "7 Guard"
         };
 
         private static readonly Color Grey = new Color(0.5f, 0.5f, 0.5f);
@@ -144,20 +151,25 @@ namespace PD.QuetzInspector.Migration.UI
             using (new EditorGUI.DisabledScope(busy != null))
             {
                 DrawAnalyzeRow(root);
-                DrawPhase5Row(1);
+                DrawSnapshotRow(root);
                 DrawCodeRow(root);
-                for (int i = 3; i < StepTitles.Length; i++)
-                {
-                    DrawPhase5Row(i);
-                }
-
+                DrawRemovalRow(root);
+                DrawVerifyRow(root);
+                DrawCleanupRow(root);
+                DrawGuardRow(root);
                 EditorGUILayout.Space(4f);
                 DrawPlayerScriptsRow(root);
             }
 
-            if (state.code.phase == CodeTransferPhases.Verified)
+            if (state.code.phase == CodeTransferPhases.Verified && state.removal.phase != WritePhases.Passed)
             {
                 EditorGUILayout.HelpBox(DataNote, MessageType.Warning);
+            }
+
+            if (state.guard.status == StepStatuses.Passed)
+            {
+                EditorGUILayout.HelpBox("Every step is green. Review the reports, revert any dynamic font atlas the drawing saved, then commit everything in one " +
+                                        "commit and run: " + state.guard.hint, MessageType.Info);
             }
 
             EditorGUILayout.Space(6f);
@@ -259,9 +271,9 @@ namespace PD.QuetzInspector.Migration.UI
                 }
             }
 
-            using (new EditorGUI.DisabledScope(!Rollback.CanRollBack(code.phase)))
+            using (new EditorGUI.DisabledScope(!Rollback.CanRollBack(code.phase) && !LaterStepsWritten()))
             {
-                if (GUILayout.Button("Roll back...", GUILayout.Width(90f)))
+                if (GUILayout.Button(LaterStepsWritten() ? "Roll back all..." : "Roll back...", GUILayout.Width(110f)))
                 {
                     selectedTab = CodeTab;
                     ConfirmRollback(root);
@@ -323,13 +335,177 @@ namespace PD.QuetzInspector.Migration.UI
             EndRow();
         }
 
-        private void DrawPhase5Row(int index)
+        private void DrawSnapshotRow(string root)
         {
-            using (new EditorGUI.DisabledScope(true))
+            SnapshotRecord record = state.snapshot;
+            Color colour = runningStep == SnapshotStep.StepName ? Yellow : ColourOfStatus(record.status);
+            string summary = runningStep == SnapshotStep.StepName
+                ? "auditing and dumping Odin..."
+                : string.IsNullOrEmpty(record.status)
+                    ? "not run"
+                    : $"{record.status}: audit {(string.IsNullOrEmpty(record.auditPath) ? "-" : "taken")}, Odin golden master {Or(record.odinDumpStatus, "-")} " +
+                      $"({Short(record.head)})";
+            BeginRow(StepTitles[1], colour, summary, true);
+            using (new EditorGUI.DisabledScope(runningStep != null))
             {
-                BeginRow(StepTitles[index], Grey, "Phase 5", false);
-                EndRow();
+                if (GUILayout.Button("Take snapshot", GUILayout.Width(110f)))
+                {
+                    selectedTab = SnapshotTab;
+                    ScheduleAsync(SnapshotStep.StepName, done => SnapshotStep.Run(false, null, done));
+                }
             }
+
+            DrawOpenReport(root, record.reportPath);
+            EndRow();
+        }
+
+        private void DrawRemovalRow(string root)
+        {
+            RemovalRecord record = state.removal;
+            BeginRow(StepTitles[3], ColourOfWrite(record.phase), DescribeWrite(record.phase, $"{Plural(record.removedFiles, "file")} and {Plural(record.removedDefines.Count, "define")} removed"), true);
+            using (new EditorGUI.DisabledScope(runningStep != null || CodeTransferPhases.BlocksAnalyze(state.code.phase) || WritePhases.IsPending(record.phase)))
+            {
+                if (GUILayout.Button("Remove Odin...", GUILayout.Width(110f)) &&
+                    EditorUtility.DisplayDialog("Remove Odin",
+                        "Delete Odin's install folders and every ODIN_* define on every build target, in one call? The files and Player Settings are backed up " +
+                        $"first, to {MigrationPaths.BackupFolder}/. The editor then compiles without Odin, and the gate decides after the reload.", "Remove", "Cancel"))
+                {
+                    selectedTab = RemovalTab;
+                    Schedule(OdinRemoval.StepName, () => Report(OdinRemoval.Run(CodeTransfer.WindowDriver, false, null)));
+                }
+            }
+
+            DrawCheckAgain(record.phase);
+            DrawOpenReport(root, record.reportPath);
+            EndRow();
+        }
+
+        private void DrawVerifyRow(string root)
+        {
+            VerifyRecord record = state.verify;
+            Color colour = runningStep == VerifyStep.StepName ? Yellow : ColourOfStatus(record.status);
+            string summary = runningStep == VerifyStep.StepName
+                ? "auditing, dumping Quetz and inspecting..."
+                : string.IsNullOrEmpty(record.status)
+                    ? "not run"
+                    : $"{record.status}: audit {(record.auditEqual ? "equal" : "differs")}, golden master {Or(record.goldenMasterStatus, "-")}, Inspect All " +
+                      $"{Or(record.inspectAllStatus, "-")}, {Plural(record.unexpectedChanges.Count, "unexpected change")}";
+            BeginRow(StepTitles[4], colour, summary, true);
+            using (new EditorGUI.DisabledScope(runningStep != null || state.removal.phase != WritePhases.Passed))
+            {
+                if (GUILayout.Button("Verify", GUILayout.Width(110f)))
+                {
+                    selectedTab = VerifyTab;
+                    ScheduleAsync(VerifyStep.StepName, done => VerifyStep.Run(new VerifyOptions(), done));
+                }
+            }
+
+            DrawOpenReport(root, record.reportPath);
+            EndRow();
+        }
+
+        private void DrawCleanupRow(string root)
+        {
+            CleanupRecord record = state.cleanup;
+            BeginRow(StepTitles[5], ColourOfWrite(record.phase),
+                DescribeWrite(record.phase, $"{Plural(record.deleted.Count, "file")} deleted, {Plural(record.edited.Count, "file")} edited, {Plural(record.exceptions.Count, "exception")}"),
+                true);
+            bool verifyDone = state.verify.status == StepStatuses.Passed || (state.snapshot.status != StepStatuses.Passed && WritePhases.IsDone(state.removal.phase));
+            using (new EditorGUI.DisabledScope(runningStep != null || !verifyDone || WritePhases.IsPending(record.phase)))
+            {
+                if (GUILayout.Button("Clean up...", GUILayout.Width(110f)) &&
+                    EditorUtility.DisplayDialog("Clean up Odin's traces",
+                        "Delete what is left of Odin outside its folder and rewrite the mentions the plan lists (defines in configuration files, comments in " +
+                        "project code)? Everything is backed up first. Third-party code and history documents stay as listed exceptions.", "Clean up", "Cancel"))
+                {
+                    selectedTab = CleanupTab;
+                    Schedule(TraceCleanupStep.StepName, () => Report(TraceCleanupStep.Run(CodeTransfer.WindowDriver, false, null)));
+                }
+            }
+
+            DrawCheckAgain(record.phase);
+            DrawOpenReport(root, record.reportPath);
+            EndRow();
+        }
+
+        private void DrawGuardRow(string root)
+        {
+            GuardRecord record = state.guard;
+            BeginRow(StepTitles[6], ColourOfStatus(record.status), string.IsNullOrEmpty(record.status) ? "not run" : $"{record.status}: {string.Join(", ", record.created)}", true);
+            using (new EditorGUI.DisabledScope(runningStep != null || !WritePhases.IsDone(state.cleanup.phase)))
+            {
+                if (GUILayout.Button("Install guard", GUILayout.Width(110f)))
+                {
+                    selectedTab = GuardTab;
+                    Schedule(GuardStep.StepName, () => Report(GuardStep.Run(null)));
+                }
+            }
+
+            DrawOpenReport(root, record.reportPath);
+            EndRow();
+        }
+
+        private static void DrawCheckAgain(string phase)
+        {
+            if (WritePhases.IsPending(phase) && !WriteGate.IsPolling && GUILayout.Button("Check again", GUILayout.Width(90f)))
+            {
+                WriteGate.Resume();
+            }
+        }
+
+        private bool LaterStepsWritten()
+        {
+            return (!string.IsNullOrEmpty(state.removal.backupFolder) && state.removal.phase != WritePhases.RolledBack) ||
+                   (!string.IsNullOrEmpty(state.cleanup.backupFolder) && state.cleanup.phase != WritePhases.RolledBack) ||
+                   (!string.IsNullOrEmpty(state.guard.backupFolder) && state.guard.status != StepStatuses.RolledBack);
+        }
+
+        // The rollback of the whole migration: every check of MigrationRollback.Preview, then one dialog.
+        private void ConfirmFullRollback(string root)
+        {
+            MigrationRollbackPreview preview = MigrationRollback.Preview(root, state);
+            if (preview.Refusal.Count > 0)
+            {
+                EditorUtility.DisplayDialog("Roll back", "The rollback is refused, and nothing is written:\n\n" + DialogLines(preview.Refusal), "OK");
+                return;
+            }
+
+            bool restoreConflicts = false;
+            if (preview.Confirmations.Count > 0)
+            {
+                if (!EditorUtility.DisplayDialog("Roll back: conflicts", DialogLines(preview.Confirmations) + "\nRestore anyway writes the original bytes over these " +
+                                                                          "files too and discards their changes.", "Restore anyway", "Cancel"))
+                {
+                    return;
+                }
+
+                restoreConflicts = true;
+            }
+            else if (!EditorUtility.DisplayDialog("Roll back all",
+                         "Undo the whole migration: delete the guard's files, restore what the cleanup changed, put Odin's folder and defines back, and restore " +
+                         "the transferred code, from their backups? Unity compiles once, with Odin back, and the gate checks that git status equals the status " +
+                         "before the transfer.", "Roll back", "Cancel"))
+            {
+                return;
+            }
+
+            Schedule(Rollback.StepName, () => Report(MigrationRollback.Run(CodeTransfer.WindowDriver, restoreConflicts, null)));
+        }
+
+        private static string DialogLines(List<MigrationFinding> findings)
+        {
+            StringBuilder list = new StringBuilder();
+            for (int i = 0; i < findings.Count && i < MaxDialogLines; i++)
+            {
+                list.Append("\u2022 ").Append(string.IsNullOrEmpty(findings[i].path) ? string.Empty : findings[i].path + ": ").Append(findings[i].message).Append('\n');
+            }
+
+            if (findings.Count > MaxDialogLines)
+            {
+                list.Append($"and {(findings.Count - MaxDialogLines).ToString(CultureInfo.InvariantCulture)} more\n");
+            }
+
+            return list.ToString();
         }
 
         private static void BeginRow(string title, Color colour, string summary, bool active)
@@ -375,8 +551,23 @@ namespace PD.QuetzInspector.Migration.UI
                 case AnalyzeTab:
                     findings = LoadAnalysis(root)?.findings;
                     break;
+                case SnapshotTab:
+                    findings = state.snapshot.findings;
+                    break;
                 case CodeTab:
                     findings = CodeFindings(root);
+                    break;
+                case RemovalTab:
+                    findings = state.removal.findings;
+                    break;
+                case VerifyTab:
+                    findings = state.verify.findings;
+                    break;
+                case CleanupTab:
+                    findings = state.cleanup.findings;
+                    break;
+                case GuardTab:
+                    findings = state.guard.findings;
                     break;
                 default:
                     findings = LoadPlayerScripts(root)?.findings;
@@ -514,6 +705,12 @@ namespace PD.QuetzInspector.Migration.UI
 
         private void ConfirmRollback(string root)
         {
+            if (LaterStepsWritten())
+            {
+                ConfirmFullRollback(root);
+                return;
+            }
+
             RollbackPlan plan = Rollback.Classify(root, state);
             if (!plan.CanRun)
             {
@@ -558,13 +755,14 @@ namespace PD.QuetzInspector.Migration.UI
                 }
             }
             else if (!EditorUtility.DisplayDialog("Roll back",
-                         $"{counts}. Restore the original bytes from {state.code.backupFolder}? Unity compiles once more, and the gate checks that git " +
-                         "status equals the status before the transfer.", "Roll back", "Cancel"))
+                         $"{counts}. Restore the original bytes from {state.code.backupFolder}" +
+                         (LaterStepsWritten() ? ", and undo the removal of Odin, the trace cleanup and the guard from their backups" : string.Empty) +
+                         "? Unity compiles once more, and the gate checks that git status equals the status before the transfer.", "Roll back", "Cancel"))
             {
                 return;
             }
 
-            Schedule(Rollback.StepName, () => Report(Rollback.Run(CodeTransfer.WindowDriver, restoreConflicts, null)));
+            Schedule(Rollback.StepName, () => Report(MigrationRollback.Run(CodeTransfer.WindowDriver, restoreConflicts, null)));
         }
 
         private static void RunAnalyze()
@@ -594,6 +792,11 @@ namespace PD.QuetzInspector.Migration.UI
 
         private static void Report(StepOutcome outcome)
         {
+            if (outcome == null)
+            {
+                return;
+            }
+
             bool isCodeStep = outcome.Step == CodeTransfer.StepName || outcome.Step == Rollback.StepName;
             if (isCodeStep)
             {
@@ -638,6 +841,112 @@ namespace PD.QuetzInspector.Migration.UI
                     }
                 }
             };
+        }
+
+        // Runs a step that may go on drawing after the delayed call returns; the step stays running until it calls back.
+        private static void ScheduleAsync(string step, Func<Action<StepOutcome>, StepOutcome> start)
+        {
+            if (runningStep != null)
+            {
+                return;
+            }
+
+            runningStep = step;
+            EditorApplication.delayCall += () =>
+            {
+                bool finished = false;
+                Action<StepOutcome> done = outcome =>
+                {
+                    if (finished)
+                    {
+                        return;
+                    }
+
+                    finished = true;
+                    runningStep = null;
+                    Report(outcome);
+                    foreach (QuetzMigrationWindow window in Resources.FindObjectsOfTypeAll<QuetzMigrationWindow>())
+                    {
+                        window.Refresh(true);
+                    }
+                };
+
+                StepOutcome immediate = null;
+                try
+                {
+                    immediate = start(done);
+                }
+                finally
+                {
+                    if (immediate != null)
+                    {
+                        done(immediate);
+                    }
+                    else if (!SnapshotStep.IsRunning && !VerifyStep.IsRunning && !finished)
+                    {
+                        // The step neither finished nor runs on: it threw. Free the window.
+                        runningStep = null;
+                    }
+                }
+            };
+        }
+
+        private static Color ColourOfStatus(string status)
+        {
+            switch (status)
+            {
+                case StepStatuses.Passed:
+                case StepStatuses.NothingToDo:
+                    return Green;
+                case StepStatuses.Running:
+                case StepStatuses.Interrupted:
+                    return Yellow;
+                case StepStatuses.Failed:
+                    return Red;
+                default:
+                    return Grey;
+            }
+        }
+
+        private static Color ColourOfWrite(string phase)
+        {
+            if (WritePhases.IsDone(phase))
+            {
+                return Green;
+            }
+
+            if (WritePhases.IsPending(phase))
+            {
+                return Yellow;
+            }
+
+            return phase == WritePhases.Failed ? Red : Grey;
+        }
+
+        private static string DescribeWrite(string phase, string done)
+        {
+            switch (phase)
+            {
+                case WritePhases.None:
+                    return "not run";
+                case WritePhases.Writing:
+                    return "writing...";
+                case WritePhases.AwaitingReload:
+                    return "written; waiting for the compilation and the reload";
+                case WritePhases.Passed:
+                    return "passed: " + done;
+                case WritePhases.NothingToDo:
+                    return "nothing to do";
+                case WritePhases.RolledBack:
+                    return "rolled back";
+                default:
+                    return phase + ": see the findings; roll back or fix and run again";
+            }
+        }
+
+        private static string Or(string value, string fallback)
+        {
+            return string.IsNullOrEmpty(value) ? fallback : value;
         }
 
         private static string BusyReason()

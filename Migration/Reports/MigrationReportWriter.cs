@@ -110,6 +110,14 @@ namespace PD.QuetzInspector.Migration.Reports
                 RenderPlayerScripts(report), problems);
         }
 
+        /// <summary>The report of a step after the code transfer: its JSON and the Markdown it rendered itself, named like the others.</summary>
+        public static ReportPaths WriteStep(string projectRoot, string kind, string project, string head, string overridePath, string json, string markdown,
+            List<MigrationFinding> problems)
+        {
+            string stamp = MigrationClock.Stamp(DateTime.UtcNow);
+            return Write(projectRoot, kind, project, head, stamp, overridePath, json, markdown, problems);
+        }
+
         private static ReportPaths Write(string projectRoot, string kind, string project, string head, string stamp, string overridePath, string json,
             string markdown, List<MigrationFinding> problems)
         {

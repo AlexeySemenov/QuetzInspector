@@ -21,7 +21,7 @@ namespace PD.QuetzInspector.Migration.Analysis
         public static void Run(MigrationContext context, CodeTransferPlan plan, MigrationState state, List<MigrationFinding> findings)
         {
             CheckUnity(context, findings);
-            CheckEditor(context, findings);
+            CheckEditor(context, plan, findings);
             CheckGit(context, plan, findings);
             CheckPackage(context, findings);
             CheckState(context, plan, state, findings);
@@ -48,7 +48,7 @@ namespace PD.QuetzInspector.Migration.Analysis
             }
         }
 
-        private static void CheckEditor(MigrationContext context, List<MigrationFinding> findings)
+        private static void CheckEditor(MigrationContext context, CodeTransferPlan plan, List<MigrationFinding> findings)
         {
             if (context.IsPlaying)
             {
@@ -63,8 +63,20 @@ namespace PD.QuetzInspector.Migration.Analysis
 
             if (context.ScriptCompilationFailed)
             {
-                findings.Add(MigrationFinding.Error(MigrationFindingCodes.ScriptCompilationFailed, MigrationCategories.Context,
-                    "The project's scripts do not compile. Fix the compile errors first, so the compile gate can judge the transfer alone."));
+                // A branch older than the migration merged into a migrated line brings Odin code back without Odin: it cannot compile until
+                // the transfer rewrites it, and the compile gate then judges the result (Documentation~/Spikes.md, results 8-10).
+                bool odinGone = context.SirenixAssemblies.Count == 0 && !context.OdinInspectorDefined;
+                if (odinGone && plan != null && plan.Files.Count > 0)
+                {
+                    findings.Add(MigrationFinding.Warning(MigrationFindingCodes.ScriptCompilationFailed, MigrationCategories.Context,
+                        "The project's scripts do not compile, and Odin is not installed: the Odin code planned for the transfer is the likely cause. The " +
+                        "compile gate after the transfer decides whether the transfer fixed it."));
+                }
+                else
+                {
+                    findings.Add(MigrationFinding.Error(MigrationFindingCodes.ScriptCompilationFailed, MigrationCategories.Context,
+                        "The project's scripts do not compile. Fix the compile errors first, so the compile gate can judge the transfer alone."));
+                }
             }
 
             if (!context.IsForceText)

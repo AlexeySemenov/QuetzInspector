@@ -133,8 +133,20 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             ExitIf(quitWhenDone, report.Findings.Count == 0 ? 0 : 1);
         }
 
+        private static Action<int> migrationCompleted;
+
+        /// <summary>Inspect All over the whole project for the migration's verify step; <paramref name="completed"/> gets the exit code the command line would give.</summary>
+        internal static void StartForMigration(string reportStem, string healsPath, Action<int> completed)
+        {
+            migrationCompleted = completed;
+            Start(null, true, reportStem, healsPath, false);
+        }
+
         private static void ExitIf(bool quit, int code)
         {
+            Action<int> completed = migrationCompleted;
+            migrationCompleted = null;
+            completed?.Invoke(code);
             if (quit)
             {
                 EditorApplication.Exit(code);

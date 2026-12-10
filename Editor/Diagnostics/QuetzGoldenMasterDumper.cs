@@ -112,8 +112,20 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             }
         }
 
+        private static Action<int> migrationCompleted;
+
+        /// <summary>A whole-project dump for the migration; <paramref name="completed"/> gets the exit code the command line would give (0 written).</summary>
+        internal static void StartForMigration(string outputPath, Action<int> completed)
+        {
+            migrationCompleted = completed;
+            Start(null, true, outputPath, false);
+        }
+
         private static void ExitIf(bool quit, int code)
         {
+            Action<int> completed = migrationCompleted;
+            migrationCompleted = null;
+            completed?.Invoke(code);
             if (quit)
             {
                 EditorApplication.Exit(code);

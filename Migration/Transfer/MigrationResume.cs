@@ -1,5 +1,6 @@
 using PD.QuetzInspector.Migration.Context;
 using PD.QuetzInspector.Migration.State;
+using PD.QuetzInspector.Migration.Steps;
 using UnityEditor;
 using UnityEngine;
 
@@ -33,6 +34,19 @@ namespace PD.QuetzInspector.Migration.Transfer
             }
 
             EditorApplication.delayCall += CompileGate.Resume;
+            EditorApplication.delayCall += WriteGate.Resume;
+            EditorApplication.delayCall += MarkInterrupted;
+        }
+
+        // A snapshot or a verify draws across many frames and holds reloads back; one that was running when its domain went away has stopped.
+        private static void MarkInterrupted()
+        {
+            string root = MigrationContextCapture.ProjectRoot;
+            if (MigrationStateStore.TryLoad(root, out MigrationState state, new System.Collections.Generic.List<MigrationFinding>()))
+            {
+                SnapshotStep.MarkInterrupted(root, state);
+                VerifyStep.MarkInterrupted(root, state);
+            }
         }
     }
 }

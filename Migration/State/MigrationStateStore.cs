@@ -4,6 +4,8 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading;
+using PD.QuetzInspector.Migration.Context;
+using PD.QuetzInspector.Migration.Steps;
 using UnityEngine;
 
 namespace PD.QuetzInspector.Migration.State
@@ -145,6 +147,37 @@ namespace PD.QuetzInspector.Migration.State
             state.playerScripts.porcelainHash ??= string.Empty;
             state.playerScripts.codeRunId ??= string.Empty;
             state.playerScripts.codePhase ??= string.Empty;
+            state.snapshot ??= new SnapshotRecord();
+            state.removal ??= new RemovalRecord();
+            state.verify ??= new VerifyRecord();
+            state.cleanup ??= new CleanupRecord();
+            state.guard ??= new GuardRecord();
+            state.snapshot.status ??= StepStatuses.NotRun;
+            state.snapshot.sirenixGuids ??= new List<string>();
+            state.snapshot.odinInstallRoots ??= new List<string>();
+            state.snapshot.findings ??= new List<MigrationFinding>();
+            state.removal.phase ??= WritePhases.None;
+            state.removal.statusBefore ??= new List<string>();
+            state.removal.removedRoots ??= new List<string>();
+            state.removal.definesBefore ??= new List<BuildTargetDefines>();
+            state.removal.removedDefines ??= new List<string>();
+            state.removal.compileMessages ??= new List<CompilerMessageRecord>();
+            state.removal.findings ??= new List<MigrationFinding>();
+            state.verify.status ??= StepStatuses.NotRun;
+            state.verify.gitStatus ??= new List<string>();
+            state.verify.unexpectedChanges ??= new List<string>();
+            state.verify.findings ??= new List<MigrationFinding>();
+            state.cleanup.phase ??= WritePhases.None;
+            state.cleanup.deleted ??= new List<string>();
+            state.cleanup.previousBackups ??= new List<string>();
+            state.cleanup.writtenHashes ??= new List<string>();
+            state.cleanup.edited ??= new List<string>();
+            state.cleanup.exceptions ??= new List<string>();
+            state.cleanup.compileMessages ??= new List<CompilerMessageRecord>();
+            state.cleanup.findings ??= new List<MigrationFinding>();
+            state.guard.status ??= StepStatuses.NotRun;
+            state.guard.created ??= new List<string>();
+            state.guard.findings ??= new List<MigrationFinding>();
             return state;
         }
     }

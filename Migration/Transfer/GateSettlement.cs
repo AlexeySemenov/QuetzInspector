@@ -129,7 +129,7 @@ namespace PD.QuetzInspector.Migration.Transfer
             List<MigrationFinding> findings = new List<MigrationFinding>();
             CheckHashes(projectRoot, record, true, findings);
             GitStatus after = ReadStatus(projectRoot, out string prefix, findings);
-            bool statusMatches = after != null && CompareRollbackStatus(after, prefix, record, findings);
+            bool statusMatches = after != null && CompareRollbackStatus(projectRoot, after, prefix, record, findings);
             bool restored = Count(findings, MigrationSeverity.Error) == 0;
 
             // Verified only when git status is back to what it was: a rollback that leaves other changes behind restored the code,
@@ -617,7 +617,7 @@ namespace PD.QuetzInspector.Migration.Transfer
         // After a rollback git status should equal the status before the transfer. True when it does, apart from the package manifest
         // and lock, which installing or updating the package changes. A difference in a transferred file is an error; one in any other
         // file returns false, so the rollback is not verified.
-        private static bool CompareRollbackStatus(GitStatus after, string prefix, CodeTransferRecord record, List<MigrationFinding> findings)
+        private static bool CompareRollbackStatus(string projectRoot, GitStatus after, string prefix, CodeTransferRecord record, List<MigrationFinding> findings)
         {
             if (after.Hash == record.porcelainBefore)
             {
@@ -631,12 +631,25 @@ namespace PD.QuetzInspector.Migration.Transfer
             List<string> ours = new List<string>();
             List<string> others = new List<string>();
             List<string> packages = new List<string>();
+            List<string> lineEndings = new List<string>();
+            GitRepository git = new GitRepository(projectRoot);
             foreach (string line in afterLines)
             {
-                if (!before.Contains(line))
+                if (before.Contains(line))
                 {
-                    Classify(line, "now", prefix, written, ours, others, packages);
+                    continue;
                 }
+
+                // A file the editor wrote back with other line endings shows as modified, yet git diff finds no change in it.
+                string path = ToProjectPath(PathOfStatusLine(line), prefix);
+                if (path != null && line.Length > 1 && (line[0] == 'M' || line[1] == 'M') && git.TryDiffAgainstHead(path, out string diff, out string _) &&
+                    string.IsNullOrWhiteSpace(diff))
+                {
+                    lineEndings.Add(line);
+                    continue;
+                }
+
+                Classify(line, "now", prefix, written, ours, others, packages);
             }
 
             foreach (string line in record.statusBefore)
@@ -645,6 +658,12 @@ namespace PD.QuetzInspector.Migration.Transfer
                 {
                     Classify(line, "before the transfer", prefix, written, ours, others, packages);
                 }
+            }
+
+            if (lineEndings.Count > 0)
+            {
+                findings.Add(MigrationFinding.Info(MigrationFindingCodes.UnexpectedGitChange, MigrationCategories.Rollback,
+                    $"git status lists files the editor wrote back with other line endings or whitespace; git diff shows no change in them: {Join(lineEndings)}."));
             }
 
             if (ours.Count > 0)
@@ -667,7 +686,7 @@ namespace PD.QuetzInspector.Migration.Transfer
                     "changes them, so the rollback is still verified."));
             }
 
-            if (ours.Count == 0 && others.Count == 0 && packages.Count == 0)
+            if (ours.Count == 0 && others.Count == 0 && packages.Count == 0 && lineEndings.Count == 0)
             {
                 findings.Add(MigrationFinding.Warning(MigrationFindingCodes.UnexpectedGitChange, MigrationCategories.Rollback,
                     "git status lists the same entries as before the transfer, but in a different order or form."));

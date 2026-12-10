@@ -39,9 +39,15 @@ What works today:
   ([`Documentation~/GoldenMaster.md`](Documentation~/GoldenMaster.md)).
 - The Odin performance baseline and screenshot gallery, which record what Odin's drawing costs and looks like
   ([`Documentation~/Baseline.md`](Documentation~/Baseline.md)).
-- The first two steps of the migration wizard, **Analyze** and **Code transfer**, with a backup, a rollback, a compile gate
-  and an Android player-scripts check, in a window and on the command line
-  ([`Documentation~/Migration.md`](Documentation~/Migration.md)).
+- The migration wizard, in a window and on the command line ([`Documentation~/Migration.md`](Documentation~/Migration.md)):
+  Analyze, a snapshot before (a reference audit and Odin's golden master), the code transfer, the removal of Odin in one
+  call, a verify after (the audit compared, Quetz's golden master against Odin's, Inspect All, the classes of `git
+  status`), the clean-up of Odin's traces and a guard (a pre-commit hook, a CI check and a Sirenix detector). Every step
+  backs up what it writes, one rollback undoes the whole migration before its commit, and the state survives domain
+  reloads and editor restarts.
+- The **Activation Report** window (**Tools ▸ Quetz ▸ Activation Report**): which types Quetz draws and why, the attributes
+  that do nothing, and the members with a documented departure from Odin, with a Markdown export for
+  [`Documentation~/DesignerChanges.md`](Documentation~/DesignerChanges.md).
 
 What is not there yet:
 
@@ -49,10 +55,7 @@ What is not there yet:
   Quetz's visibility and label ([D12](Documentation~/Decisions.md#departures-from-odin)). Everything inside them waits
   for Quetz's own drawers: the attributes on their elements, the validators that apply per element, and a row of group
   columns inside list elements.
-- Phase 5: the activation report window.
 - Pixel parity with Odin, and the performance budgets.
-- The rest of the migration wizard: the snapshot before the change, the removal of Odin, the before/after reference
-  audit and the clean-up of Odin's traces.
 
 ## Install
 
@@ -74,6 +77,7 @@ on when Odin and its define are removed; they draw activated types with Quetz an
 | `Migration/` | `PD.QuetzInspector.Migration` | The migration wizard (see `Documentation~/Migration.md`); Editor only, references only this package's assemblies, so it runs while the project's own code does not compile |
 | `OdinBridge/` | `PD.QuetzInspector.OdinBridge` | Odin golden-master dumper, drawer-settings survey, performance baseline and gallery; Editor only, compiled while `ODIN_INSPECTOR` is defined (see `Documentation~/GoldenMaster.md` and `Documentation~/Baseline.md`) |
 | `Samples~/ParityFixtures` | — | One asset per supported form; compiles with Odin and with Quetz |
+| `Tools~/guard/pre-commit` | — | The git pre-commit hook the wizard's guard step installs in a migrated project (POSIX sh) |
 | `Documentation~/` | — | The frozen API and design notes |
 
 Opt out per type with `[DisableQuetzInspector]`, or globally with the scripting define `QUETZ_DISABLE_FALLBACK_EDITOR`.

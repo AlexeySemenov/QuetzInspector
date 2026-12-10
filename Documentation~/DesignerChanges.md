@@ -1,0 +1,94 @@
+# What changes for designers: <project>
+
+> A template. Copy it into the project's documents when the project moves from Odin Inspector to Quetz Inspector, fill in
+> the parts in angle brackets, delete what does not apply, and keep it next to the migration report the wizard writes
+> (`Docs/quetz-migration.md`). Everything above the line "Project specifics" holds for every project; the departures are
+> those of the package version named below, from [Decisions.md](Decisions.md#departures-from-odin).
+
+- Package: Quetz Inspector `<version>`, installed `<date>`.
+- Migration report: `Docs/quetz-migration.md`.
+- Contact for inspector problems in the first week: `<person>`.
+
+## In short
+
+Your data did not change. The wizard rewrote only C# files, removed Odin's folder and its defines, and checked that every
+reference in every asset, prefab and scene resolves exactly as before. Inspectors look and behave as with Odin, apart from
+the points below. If something looks wrong, do not work around it in the data: tell `<person>`, with the asset and a
+screenshot.
+
+## What looks or behaves differently
+
+### Everywhere
+
+- **No animations.** `ShowIf`/`HideIf`, foldouts of lists and nested objects, and the opening of inline editors appear and
+  disappear at once (A1).
+- **Object fields are Unity's.** The round field with the pencil and the picker buttons is gone; the object selector was
+  already Unity's (A2). With several objects selected, a mixed value shows Unity's dash instead of `— Conflict (<Type>)`.
+- **Types without inspector attributes get Unity's own inspector.** Quetz draws only types that use its attributes, a
+  project drawer, or `[SerializeReference]`. Every other type looks exactly as in a project without Odin: lists say
+  "Element 0", and `+` copies the last element.
+- **Context menus are shorter.** The quaternion draw modes and presets, *Customize Type*, *Resolve type conflict* and
+  *Open in new inspector* are gone (D7).
+- **The Odin Localization Editor window is gone.** Use Unity's Localization Tables window.
+
+### Editing values
+
+- **Bounds clamp the edited value every time** (`MinValue`, `MaxValue`); on a vector only the component you edited is
+  clamped (D1). Values outside the bounds are never changed just by looking at them.
+- **Delayed fields commit on Enter and when you click elsewhere** (D2). With Odin, text typed into a delayed field was
+  sometimes lost when you clicked away.
+- **`OnValueChanged` code runs at once**, in the same click, not on the next redraw (A5). Undo and redo run it only when
+  the value itself changed (A3).
+- **Several objects selected:** validation shows the message of the first object that fails, checked on every object
+  (D5); toggle buttons of an enum show Unity's mixed state (D10); a custom add function runs once per object on that
+  object's own list (D9).
+
+### Lists and references
+
+- Dropping an asset on a list header always appends it at the end (D3).
+- A managed-reference foldout stays clickable when the field is disabled (D4).
+- An empty element in a list whose elements are drawn completely hidden gets a visible object-field row (D8).
+- <Until the package's list drawers ship: lists, arrays, managed references and inline editors inside Quetz-drawn types
+  are drawn by Unity's own property field (D12). Delete this point once the project runs a version without D12.>
+
+### Layout
+
+- A `Header` above a `[Min]` field or an animation curve appears once, not twice (D13).
+- `HorizontalGroup` margins are ignored (D14); no project sets them.
+- `MinMaxSlider` is Unity's slider: dragging the bar between the thumbs moves both (D15).
+- An inline property over a multi-column row stays inside the inspector instead of running past its edge (D16).
+- A rarely seen case: on a field with both a Unity decorator and a Unity attribute drawer, Quetz's messages sit above the
+  header (A6).
+
+---
+
+## Project specifics
+
+### Types that look different
+
+<Paste the table from **Tools ▸ Quetz ▸ Activation Report ▸ Export Markdown...**: the types Odin drew that Quetz leaves
+to Unity's inspector, the attributes that no longer do anything, and the members with a departure.>
+
+### Repairs you may see once
+
+<List the project drawers that repair data while drawing, from the migration report (Inspect All, "expected heals"): the
+first time such an asset is shown it is marked changed, and saving it writes the repaired value, as Odin did.>
+
+### Checked with the team
+
+| Area | Checked by | Date | Result |
+|---|---|---|---|
+| Catalogs: add, remove, rename an entry; ids | | | |
+| `[SerializeReference]` lists: `+`, change type, remove | | | |
+| Right-click menus on lists, rows and fields | | | |
+| Undo and redo after edits in lists and nested objects | | | |
+| Prefab variants: override, revert, apply | | | |
+| Several objects selected: edit, validation messages | | | |
+| Paging and search in long lists | | | |
+| Foldouts after an editor restart | | | |
+| Buttons in play mode | | | |
+| <project areas> | | | |
+
+### Known open points
+
+<What the team found during the check that is not fixed yet, with who owns it.>
