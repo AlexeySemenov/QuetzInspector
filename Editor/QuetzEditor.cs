@@ -19,7 +19,7 @@ namespace PD.QuetzInspector.Editor
             {
                 if (tree == null || tree.IsDisposed)
                 {
-                    tree = new QuetzPropertyTree(serializedObject);
+                    tree = new QuetzPropertyTree(serializedObject) { RepaintRequest = Repaint };
                 }
 
                 return tree;

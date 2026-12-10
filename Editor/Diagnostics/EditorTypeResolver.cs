@@ -36,22 +36,45 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             return type == null ? Unknown : Invoke(findForType, type, false);
         }
 
+        /// <summary>The editor type Unity would pick for the objects, or null when it would use its default inspector or the lookup failed.</summary>
+        public static Type ResolveType(Object[] targets)
+        {
+            if (targets == null || targets.Length == 0 || targets[0] == null)
+            {
+                return null;
+            }
+
+            TryLookup(findForObject, targets[0], targets.Length > 1, out Type editorType);
+            return editorType;
+        }
+
         private static string Invoke(MethodInfo lookup, object target, bool multiEdit)
         {
-            if (lookup == null)
+            if (!TryLookup(lookup, target, multiEdit, out Type editorType))
             {
                 return Unknown;
             }
 
+            return editorType != null ? TypeNames.Format(editorType) : Default;
+        }
+
+        private static bool TryLookup(MethodInfo lookup, object target, bool multiEdit, out Type editorType)
+        {
+            editorType = null;
+            if (lookup == null)
+            {
+                return false;
+            }
+
             try
             {
-                Type editorType = lookup.Invoke(null, new[] { target, multiEdit }) as Type;
-                return editorType != null ? TypeNames.Format(editorType) : Default;
+                editorType = lookup.Invoke(null, new[] { target, multiEdit }) as Type;
+                return true;
             }
             catch (Exception exception) when (exception is TargetInvocationException || exception is ArgumentException ||
                 exception is MemberAccessException)
             {
-                return Unknown;
+                return false;
             }
         }
 

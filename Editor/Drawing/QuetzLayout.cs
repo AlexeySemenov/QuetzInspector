@@ -1,0 +1,187 @@
+using System;
+using UnityEditor;
+using UnityEngine;
+
+namespace PD.QuetzInspector.Editor.Drawing
+{
+    /// <summary>
+    /// The layout primitives every Quetz row is reserved with; the numbers they produce are Decisions.md, L1-L10. Two scoped states shape
+    /// them: flush sides (in a HorizontalGroup column rows have no side margins) and a stack of rect overrides, for the places GUILayout
+    /// cannot produce Odin's rects: a HorizontalGroup column pins x and width to the column's computed rect, and InlineProperty content
+    /// maps its frame onto the value column so its own list keeps the inset rule.
+    /// </summary>
+    internal static class QuetzLayout
+    {
+        public const float LineHeight = 18f;
+        public const float ComponentGap = 3f;
+        private const float MaxRowWidth = 100000f;
+
+        private static OverrideEntry[] overrides = new OverrideEntry[4];
+        private static int overrideCount;
+        private static int flushSides;
+
+        /// <summary>A field-like row with margins (3,3,2,2), or (0,0,2,2) with flush sides.</summary>
+        public static Rect FieldRow(float height)
+        {
+            return Override(GUILayoutUtility.GetRect(0f, MaxRowWidth, height, height, flushSides > 0 ? QuetzStyles.FlushSidesRow : QuetzStyles.FieldRow));
+        }
+
+        /// <summary>A zero-margin row: a Header's reservation, other decorators, buttons, [Min] rows.</summary>
+        public static Rect FlushRow(float height)
+        {
+            return Override(GUILayoutUtility.GetRect(0f, MaxRowWidth, height, height, QuetzStyles.FlushRow));
+        }
+
+        /// <summary>A Header's label row: 18 px with field side margins and a 2 px bottom margin, which meets the block's own top margin.</summary>
+        public static Rect HeaderLabelRow()
+        {
+            return Override(GUILayoutUtility.GetRect(0f, MaxRowWidth, LineHeight, LineHeight, flushSides > 0 ? QuetzStyles.HeaderLabelRowFlush : QuetzStyles.HeaderLabelRow));
+        }
+
+        /// <summary>The label cell of an InlineProperty host: the label column's width, with the host's left margin (Decisions.md, L9).</summary>
+        public static Rect InlineLabelCell(float width)
+        {
+            return GUILayoutUtility.GetRect(width, width, LineHeight, LineHeight, flushSides > 0 ? QuetzStyles.InlineLabelCellFlush : QuetzStyles.InlineLabelCell);
+        }
+
+        /// <summary>The zero-width end cell of an InlineProperty host, with the host's right margin.</summary>
+        public static void InlineEndCell()
+        {
+            GUILayoutUtility.GetRect(0f, 0f, 0f, 0f, flushSides > 0 ? QuetzStyles.InlineEndCellFlush : QuetzStyles.InlineEndCell);
+        }
+
+        /// <summary>The rect under the active overrides, applied from the outermost: a pin sets x and width, a map shifts and widens them.</summary>
+        public static Rect Override(Rect rect)
+        {
+            for (int i = 0; i < overrideCount; i++)
+            {
+                OverrideEntry entry = overrides[i];
+                if (entry.Pin)
+                {
+                    rect.x = entry.X;
+                    rect.width = entry.Width;
+                }
+                else
+                {
+                    rect.x += entry.X;
+                    rect.width += entry.Width;
+                }
+            }
+
+            return rect;
+        }
+
+        /// <summary>
+        /// The label column's share of a row: labelWidth + 2 rounded half to even, 165 at 450 px on 6000.3 (labelWidth 163) and 164 on 2022.3
+        /// (162.5). The value column is <see cref="ValueX"/> wide by the row's width minus this.
+        /// </summary>
+        public static float ValueOffset => Mathf.Round(EditorGUIUtility.labelWidth + 2f);
+
+        /// <summary>
+        /// Where a row's value column starts: row x + labelWidth + 2, rounded half to even. With a whole labelWidth (6000.3) that is row x +
+        /// ValueOffset; on 2022.3 a row at 18 starts its values at 182 and a row inset to 21 at 186, as both 2022.3 golden masters record
+        /// (a production project's plain rows, the fixture project's inset rows and InlineProperty content).
+        /// </summary>
+        public static float ValueX(Rect row)
+        {
+            return Mathf.Round(row.x + EditorGUIUtility.labelWidth + 2f);
+        }
+
+        /// <summary>
+        /// Odin's per-component layout of a vector row (Decisions.md, L6): the value column split into <paramref name="count"/> equal fields with
+        /// 3 px gaps, x and width rounded half to even.
+        /// </summary>
+        public static void SplitComponents(Rect row, int count, Rect[] output)
+        {
+            SplitComponents(row, count, output, true);
+        }
+
+        /// <summary>The same split over the value column, or over the whole row when it shows no label.</summary>
+        public static void SplitComponents(Rect row, int count, Rect[] output, bool labelled)
+        {
+            float fieldX = labelled ? ValueX(row) : row.x;
+            float fieldWidth = labelled ? row.width - ValueOffset : row.width;
+            float component = (fieldWidth - ComponentGap * (count - 1)) / count;
+            for (int i = 0; i < count; i++)
+            {
+                output[i] = new Rect(Mathf.Round(fieldX + i * (component + ComponentGap)), row.y, Mathf.Round(component), LineHeight);
+            }
+        }
+
+        /// <summary>The fallback width of a block before its first Repaint: the host's content width.</summary>
+        public static float FallbackBlockWidth => Mathf.Max(0f, EditorGUIUtility.currentViewWidth - 22f);
+
+        /// <summary>A HorizontalGroup column: every row and block inside takes the column's x and width, with flush sides.</summary>
+        internal readonly struct OverrideScope : IDisposable
+        {
+            private readonly bool active;
+            private readonly bool flush;
+
+            private OverrideScope(bool flush)
+            {
+                active = true;
+                this.flush = flush;
+            }
+
+            public static OverrideScope Begin(float x, float width)
+            {
+                Push(new OverrideEntry(true, x, width));
+                flushSides++;
+                return new OverrideScope(true);
+            }
+
+            /// <summary>
+            /// Maps a GUILayout frame onto a region: rects inside move by the frame's offset from the region and widen by the difference,
+            /// so a list drawn in <paramref name="frame"/> is placed as if its origin were <paramref name="region"/> (InlineProperty content).
+            /// </summary>
+            public static OverrideScope Map(Rect frame, float regionX, float regionWidth)
+            {
+                Rect laid = Override(frame);
+                Push(new OverrideEntry(false, regionX - laid.x, regionWidth - laid.width));
+                return new OverrideScope(false);
+            }
+
+            public void Dispose()
+            {
+                if (!active)
+                {
+                    return;
+                }
+
+                if (overrideCount > 0)
+                {
+                    overrideCount--;
+                }
+
+                if (flush && flushSides > 0)
+                {
+                    flushSides--;
+                }
+            }
+
+            private static void Push(OverrideEntry entry)
+            {
+                if (overrideCount == overrides.Length)
+                {
+                    Array.Resize(ref overrides, overrides.Length * 2);
+                }
+
+                overrides[overrideCount++] = entry;
+            }
+        }
+
+        private readonly struct OverrideEntry
+        {
+            public readonly bool Pin;
+            public readonly float X;
+            public readonly float Width;
+
+            public OverrideEntry(bool pin, float x, float width)
+            {
+                Pin = pin;
+                X = x;
+                Width = width;
+            }
+        }
+    }
+}

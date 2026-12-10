@@ -1,4 +1,5 @@
 using System;
+using PD.QuetzInspector.Editor.Values;
 
 namespace PD.QuetzInspector.Editor
 {
@@ -25,9 +26,13 @@ namespace PD.QuetzInspector.Editor
             get => GetWeakValue(0);
             set
             {
-                for (int i = 0; i < ValueCount; i++)
+                // OnValueChanged runs once, after every target was written.
+                using (ValueChangeTracker.Batch(Property))
                 {
-                    SetWeakValue(i, value);
+                    for (int i = 0; i < ValueCount; i++)
+                    {
+                        SetWeakValue(i, value);
+                    }
                 }
             }
         }
@@ -49,9 +54,13 @@ namespace PD.QuetzInspector.Editor
             get => GetValue(0);
             set
             {
-                for (int i = 0; i < ValueCount; i++)
+                // OnValueChanged runs once, after every target was written.
+                using (ValueChangeTracker.Batch(Property))
                 {
-                    SetValue(i, value);
+                    for (int i = 0; i < ValueCount; i++)
+                    {
+                        SetValue(i, value);
+                    }
                 }
             }
         }

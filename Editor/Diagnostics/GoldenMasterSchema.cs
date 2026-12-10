@@ -90,6 +90,9 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         public bool listRemoveVisible;
         public bool listFoldout;
         public string listElementLabel;
+
+        /// <summary>GUI.enabled while the property drew (Quetz only; the Odin bridge leaves it false).</summary>
+        public bool guiEnabled;
     }
 
     [Serializable]

@@ -199,7 +199,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         /// <summary>A content height, preceded by the first frame's height when a first draw needed more frames and started at another height.</summary>
         private static string Height(int frames, float firstHeight, float height)
         {
-            return frames > 1 && !Mathf.Approximately(firstHeight, height) ? $"{Number(firstHeight)} → {Number(height)}" : Number(height);
+            return frames > 1 && !Mathf.Approximately(firstHeight, height) ? $"{Number(firstHeight)} \u2192 {Number(height)}" : Number(height);
         }
 
         private static string Index(BaselineReport report)

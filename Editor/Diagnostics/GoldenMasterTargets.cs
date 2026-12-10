@@ -33,6 +33,9 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         public readonly List<GoldenMasterTarget> Pairs = new List<GoldenMasterTarget>();
         public readonly List<GoldenMasterTarget> TypeDefaults = new List<GoldenMasterTarget>();
         public readonly List<GoldenMasterCensusRecord> Census = new List<GoldenMasterCensusRecord>();
+
+        /// <summary>Per census type name, the first file (in path order) that holds an instance of it.</summary>
+        public readonly Dictionary<string, string> CensusSamples = new Dictionary<string, string>();
     }
 
     /// <summary>Finds dump targets from the script GUIDs in the project's text-serialized files, loading only files that matter.</summary>
@@ -271,7 +274,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                         {
                             if (!counts.TryGetValue(type, out CensusCount count))
                             {
-                                count = new CensusCount();
+                                count = new CensusCount { FirstFile = path };
                                 counts.Add(type, count);
                             }
 
@@ -502,6 +505,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                     continue;
                 }
 
+                plan.CensusSamples[TypeNames.Format(pair.Key)] = pair.Value.FirstFile;
                 plan.Census.Add(new GoldenMasterCensusRecord
                 {
                     type = TypeNames.Format(pair.Key),
@@ -634,6 +638,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         {
             public int Instances;
             public int Files;
+            public string FirstFile;
         }
 
         private sealed class FileScan

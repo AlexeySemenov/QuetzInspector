@@ -98,7 +98,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
         private static string Truncate(string text)
         {
-            return text.Length <= MaxValueLength ? text : text.Substring(0, MaxValueLength) + "…";
+            return text.Length <= MaxValueLength ? text : text.Substring(0, MaxValueLength) + "\u2026";
         }
 
         private static bool IsDigits(string text, int start)

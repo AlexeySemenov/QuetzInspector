@@ -130,8 +130,8 @@ A MonoBehaviour or ScriptableObject type is recorded when any of the following h
 - it holds a value type that a project `OdinValueDrawer` targets, open generics included;
 - it holds a `[SerializeReference]` field in project code.
 
-This is the same walk Quetz's activation will use with Quetz attributes (`InspectorFeatureScanner`), so both dumps
-visit the same objects.
+This is the same walk Quetz's activation uses with Quetz attributes (`InspectorFeatureScanner`), so both dumps visit
+the same objects ([Decisions.md, K1](Decisions.md#k1)).
 
 Candidate files come from the `m_Script` GUIDs in the text-serialized `.asset`, `.prefab` and `.unity` files. A prefab is
 also a candidate when a prefab it derives from holds a relevant script, transitively through `m_SourcePrefab`: prefab
@@ -140,6 +140,202 @@ variants and prefabs that nest other prefabs keep their inherited components' sc
 Every project type that the walk does not select goes into the census, together with the editor Unity resolves for
 it. A type with its own custom editor is not drawn by Odin today, so it can be told apart.
 
+## Quetz side
+
+The Quetz dump, the tolerant compare and Inspect All are part of the editor assembly (`PD.QuetzInspector.Editor`), so
+they work once Odin is gone. Their menu entries are under **Tools ▸ Quetz**:
+
+| Menu | Does |
+|---|---|
+| Golden Master ▸ Dump Quetz (Whole Project) | Draws every object the Odin dump would record, with Quetz, and writes the same records |
+| Golden Master ▸ Dump Quetz (Selected Assets) | The same for the selected assets, prefabs, scenes or folders, without type defaults |
+| Golden Master ▸ Compare Odin and Quetz Dumps... | The tolerant compare below, over every entry (scope `all`), with a report |
+| Inspect All | Draws every activated object and reports anything that drawing must not do |
+
+### Quetz dump
+
+```
+Unity -projectPath <project> -executeMethod PD.QuetzInspector.Editor.Diagnostics.QuetzGoldenMasterDumper.RunFromCommandLine [-gmOut <file>] [-gmNoTypeDefaults] [-gmScope "<path>;<path>"] [-gmQuit]
+```
+
+`-gmScope` limits the dump to assets, prefabs, scenes or folders, as **Selected Assets** does. Everything else follows
+the Odin dump: an interactive editor, the exit codes, the file name with the tool `quetz`, the targets, the host window
+and its frames, the notes, refused saves, scenes, type defaults, the context-menu rule and the put-back of dirtied
+objects. It differs in these ways:
+
+- **A fresh tree per pass,** with an expansion overlay. Everything starts collapsed, and Quetz's own expansion store
+  (`Library/QuetzInspector/Expansion.json`) is neither read nor written. The forced pass opens every drawn node that has
+  children, vectors, `Rect`s, groups and `InlineProperty` hosts included, as Odin's does.
+- **The put-back also clears the object's undo,** so the undo step of a heal goes with it.
+- **The header.**
+  - `tool` is `quetz`.
+  - `toolVersion` is `<package version>+<commit>[-dirty]`. A git install gives its resolved commit. A local or
+    embedded package runs git in its own folder, where `-dirty` counts tracked changes under that folder only. Any
+    other install gives the plain version.
+  - `settings` holds `Quetz.ShowScriptField`, `Quetz.ExpandFoldoutByDefault`, `Quetz.ExpansionPersistence`,
+    `Quetz.FoldoutAnimation`, `Quetz.UnityInternalsDegraded` and `Quetz.CanSkipDecorators`.
+- **Lists that Unity draws.** For now Unity's property field draws lists ([Decisions.md, D12](Decisions.md#departures-from-odin)).
+  Unity remembers each list's `isExpanded` per script class in `Library/InspectorExpandedItems.asset`, and a list opens
+  as that file says. Delete the file, with no editor open, before dumping either side.
+
+### The recorder
+
+`QuetzPropertyRecorder` turns a drawn tree into the Odin dump's records, with Odin's meaning, reading only what the
+drawing stored:
+
+- **Drawn.** A node counts as drawn once a Repaint drew it.
+  - A member hidden by a condition counts as drawn: it is recorded with a zero rect, `visible` false and no children.
+  - A group none of whose members is visible is not recorded.
+  - The children of a node that was never drawn are not visited.
+- **Position.** `siblingIndex` counts every member of the parent, drawn or not. A group node sits at the depth of its
+  owner's other children and counts as an ancestor of its members.
+- **Labels.** `labelSource` is `drawn` for visible members and components, and `cached` for hidden members, groups and
+  methods.
+- **`enabled` and `guiEnabled`.**
+  - `enabled` is Odin's flag: the member's own `EnableIf` and `DisableIf` only. Odin also writes true under `ReadOnly`,
+    inside a disabled composite and on a get-only property, so the compare ignores it.
+  - `guiEnabled`, which only Quetz writes, is `GUI.enabled` as the node starts drawing. The Odin bridge writes false.
+- **`valueState`,** when several targets disagree:
+  - `referenceValueConflict` for a Unity object;
+  - `primitiveValueConflict` for a primitive, string, enum or struct (vectors included), and for an `AnimationCurve`
+    or a `Gradient`;
+  - `none` for a class composite.
+
+  Otherwise a null reference is `nullReference` (a string never is) and anything else `none`. Targets disagree when
+  their own values differ ([Decisions.md, K15](Decisions.md#k15)).
+- **`prefabOverride`** is set only on leaf-level records: leaves, the components of vectors and of `Rect` parts, and
+  fields Unity draws that are not composites. Compound records write false. So do `LayerMask` and `Quaternion` leaves,
+  which Odin never flags: it resolves them with child values it does not draw.
+- **Context menus.** Only the `composite` role is recorded, with no items, because Quetz adds none to Unity's menu
+  ([Decisions.md, Q33](Decisions.md#q33)). The candidate is the first drawn composite in the forced pass whose property
+  is a generic one with visible children, and whose type is neither one of Unity's value types nor a collection. Odin
+  resolves a collection type's children as entries, so it never picks one. The list roles wait for Quetz's list
+  drawers.
+- `managedType`, `targetManagedTypes`, `targetCounts` and `listCount` are written for `managedRef` and `list` records
+  as Odin writes them. `value` is information only.
+
+### Tolerant compare
+
+```
+Unity [-batchmode -nographics] -projectPath <project> -executeMethod PD.QuetzInspector.Editor.Diagnostics.GoldenMasterDiff.RunFromCommandLine -gmOdin <file> -gmQuetz <file> [-gmScope gate|fixtures|all] [-gmAllow <tsv>] [-gmExpect <txt>] [-gmReport <stem>] [-gmModelOnly] [-gmQuit]
+```
+
+It runs inside the project whose dumps it reads, because the census rule and the editor mapping look at that project's
+types. Batch mode is fine. Paths are taken relative to the project root. The exit code is 0 for PASS, 1 for FAIL and 2
+when the compare could not start. The report is `<stem>.md` for people and `<stem>.json` for machines, by default
+`Library/QuetzInspector/GoldenMaster/diff-<Quetz file name>`. `-gmScope` defaults to `gate`, and `-gmModelOnly` leaves
+geometry out.
+
+- **Header.** `schema`, `inspectorWidth`, `unity` and `scope` must be equal. `commit`, `branch` and
+  `workingTreeDirty` are reported. `tool`, `toolVersion`, `settings`, `generatedUtc` and `project` are ignored.
+- **Scopes.**
+  - `gate`: Odin's entries outside the parity fixtures that have no error and no `list`, `managedRef` or
+    `inlineEditor` record in either pass of either dump. They get the full comparison.
+  - `fixtures`: the parity fixtures. Entries without collections get the full comparison; the others only their
+    depth-0 records outside collection subtrees, on the model.
+  - `all`: every entry, compared in full. This is for diagnosis.
+- **Entry set.** Every entry whose type passes the scope's type filter, entries with collections included, is matched
+  by key. A missing or an extra entry is an activation failure unless allowlisted.
+  - `kind`, `type`, `targetCount` and `error` must be equal.
+  - `editorType`: Odin's `OdinEditor` matches the Quetz fallback editor for the type's base class, MonoBehaviour or
+    ScriptableObject (by entry kind when the type is not in the project). Any other editor must be equal.
+  - Quetz's `dirtied` must be false unless allowlisted, and its `wasDirty` false. Odin's `dirtied` is only reported.
+  - Quetz's footer must show 0 `unsettled` and no `cancelled`.
+- **Properties.** Each pass is matched by `path`; a missing or an extra record fails.
+  - **Compared exactly:** `unityPath`, `kind`, `depth`, `siblingIndex`, `groupKind`, `groupId`, `valueType`,
+    `managedType`, `label`, `labelHidden`, `visible`, `valueState`, `prefabOverride` and `expanded`.
+  - **`attributes`** are compared as a set, restricted to the 40 attributes of the API and `Header`, `Space`, `Range`,
+    `Min`, `TextArea`, `Multiline`, `Tooltip`, `ColorUsage`, `GradientUsage`, `Delayed` and `InspectorName`.
+  - **Ignored:** `labelSource`, `value`, `enabled`, `guiEnabled`, the `list*` fields, `targetManagedTypes` and
+    `targetCounts`.
+- **Built-in rules,** each counted in the report:
+  - the `editorType` mapping above;
+  - `expanded` is not compared on a record with no child record in either dump;
+  - a group node's label is not compared;
+  - `ShowInInspector` is dropped from Odin's attributes of a method record that carries `ButtonGroup`;
+  - the list context-menu roles are skipped.
+- **Geometry,** on records drawn in both dumps. A hidden record must have a zero rect in both.
+  - `x`, `width`, `height` and the relative `y` must be equal at the recorded 0.01 px. They are compared as the
+    two-decimal values the dumps hold.
+  - The relative `y` is measured from the bottom of the previous visible drawn sibling under the same parent record, or
+    from the parent's `y` when there is none. The first difference in absolute `y` per entry is reported as well.
+- **Drawing that arrives later.** Some attributes are drawn by drawers Quetz does not have yet: `InfoBox`, `Required`,
+  `ValidateInput`, `MinValue`, `MaxValue`, `MinMaxSlider`, `AssetsOnly`, `Title`, `TitleGroup`, `BoxGroup`,
+  `VerticalGroup`, `ButtonGroup`, `EnumToggleButtons`, `ValueDropdown`, `AssetSelector`, `PreviewField`,
+  `MultiLineProperty`, `SuffixLabel` and `LabelWidth`.
+  - At the first geometry difference, in Odin's order, on a record that carries one of them or sits below one, or
+    below a `Vertical`, `Box`, `Button` or `Title` group, geometry comparison stops for the rest of that pass. The entry
+    is then `modelOnly`.
+  - Records below `MinMaxSlider`, `EnumToggleButtons`, `ValueDropdown`, `AssetSelector`, `PreviewField` or
+    `MultiLineProperty` are not checked for missing or extra records.
+  - The model is always compared.
+- **Entry status.** `exact` (no difference), `modelOnly`, `allowed` (only allowlisted differences) or `failed`.
+- **Allowlist** (`-gmAllow`). A UTF-8 TSV with `#` comments and one rule per line:
+  `reason <TAB> entry glob <TAB> pass <TAB> path glob <TAB> field <TAB> note`.
+  - `reason` names who owns the difference: `A1`–`A6` and `D1`–`D10` from [Decisions.md](Decisions.md), a `Q` id,
+    `P3`, `P4` or `P6` for drawing that a later phase delivers, and `QUETZ` or `FIX` for a difference Quetz owns: a
+    deliberate one, or a defect still to fix.
+  - The entry glob matches a key or a type, the pass is `default`, `expanded` or `*`, and globs follow Python's
+    `fnmatch`.
+  - `field` is a compared field, `geometry` (x, y, width, height), `missing`, `extra`, `entry` (a missing or extra
+    entry), `dirtied`, `census` (the entry glob names the type) or `*`.
+  - An allowed difference is counted as allowed, not as a match. A rule that matched nothing is reported as stale.
+- **Expect file** (`-gmExpect`). Lines `name value`: `gateEntries`, `exact`, `modelOnly`, `allowed`, `quetzDirtied`,
+  and `modelOnlyKey <key>` as often as needed. The verdict is PASS when every expectation holds and there is no failed
+  entry, no missing or extra entry outside the allowlist, no header mismatch and no failed census rule.
+- **Census.** The census type sets are compared.
+  - A type in Odin's census that Quetz neither has in its census nor draws is reported when it is not in the project,
+    or when its script is untracked by git or lives under `Assets/Plugins/`, `Assets/ThirdParty/` or `Packages/`.
+    Otherwise it fails, and so it does when git cannot say whether the script is tracked.
+  - A type Odin recorded as entries that Quetz leaves in its census fails: an activation gap.
+  - The census `editorType` uses the mapping above; instance and file counts are reported.
+- **Context menus.** For each type and the `composite` role the items must be equal. A role found in one dump only
+  fails.
+
+### Inspect All
+
+```
+Unity -projectPath <project> -executeMethod PD.QuetzInspector.Editor.Diagnostics.QuetzInspectAll.RunFromCommandLine [-iaReport <stem>] [-iaHeals <tsv>] [-gmScope "<path>;<path>"] [-gmNoTypeDefaults] [-gmQuit]
+```
+
+It needs an interactive editor. The exit code is 0 when clean, 1 for findings or a cancelled run, and 2 when it could
+not start. The report is `<stem>.md` and `<stem>.json`, by default
+`Library/QuetzInspector/InspectAll/inspectall-<project>-<commit>`.
+
+- **What it draws.** Every activated target the dump would draw, entries with collections and type defaults included.
+  Each is drawn by a Quetz tree in the dump's two passes, in the dump's host, with the same put-back.
+- **Editors.** It never creates a project editor, whose `OnEnable` may have side effects.
+  - The editor Unity would pick is looked up, not created. A target with its own project editor is listed as such.
+  - The package's own fallback editor is created once per activated type: its `CreateInspectorGUI` must return null,
+    so the Inspector runs Quetz's drawing.
+  - It is also created once per census type whose editor it is, on the first asset or prefab object of the type, or
+    on a hidden default instance when the type is only found in scenes. There it must return a root.
+- **Per target** it records the editor, the console errors, asserts and exceptions logged while the target draws (IMGUI
+  layout errors included), dirtied objects and a dirtied scene, undo modifications, change events, refused saves, and
+  whether both passes settled.
+- **Every target logs its own failures.** Quetz logs a failure of project code once per key and session, so the run
+  forgets the logged keys before each target, and remembers all of them when it ends.
+- **After the run,** outside the save guard, it calls `AssetDatabase.SaveAssets()` and compares `git status` with the
+  status taken before the run. It looks at tracked files under the project folder, also when the project sits in a
+  subfolder of its repository, and compares their content, so a file already modified that changes again counts.
+- **Findings:**
+  - a wrong editor: Unity's default inspector, a failed lookup, or a fallback editor whose `CreateInspectorGUI` is
+    wrong;
+  - a pass that failed, timed out waiting for a repaint, or did not settle;
+  - any console error, while a target draws or between targets;
+  - a dirtied object that `-iaHeals` does not name, or a dirtied scene;
+  - a failed census check;
+  - a changed file, or a `git status` that failed;
+  - a run that did not complete.
+- **Information, not findings:**
+  - a file that changed only in line endings;
+  - a file whose dirty objects were all dirty before the run, or were first found dirty right after the run opened a
+    scene and before any of its targets drew. A dynamic font atlas fills up as a scene's text renders.
+
+  The report lists every object found dirty, by phase.
+- **Expected heals** (`-iaHeals`): a TSV of `Q28 <TAB> key or type glob <TAB> note` lines, for project drawers that
+  repair data while drawing ([Decisions.md, Q28](Decisions.md#q28)).
+
 ## Record format
 
 Each file is gzip-compressed JSON Lines, and every line has a `record` field. The structures are in
@@ -147,7 +343,7 @@ Each file is gzip-compressed JSON Lines, and every line has a `record` field. Th
 
 | Record | Content |
 |---|---|
-| `header` | schema version; tool and its release (`OdinInspectorVersion.Version`); project, branch, commit, `workingTreeDirty`; Unity version; inspector width; scope; `dirtyLoadedScenes`; `settings` (the drawer preferences in force); `generatedUtc` |
+| `header` | schema version; tool and its release (`OdinInspectorVersion.Version`, or the package version for `quetz`); project, branch, commit, `workingTreeDirty`; Unity version; inspector width; scope; `dirtyLoadedScenes`; `settings` (the drawer preferences in force); `generatedUtc` |
 | `entry` | one target: `key`, `kind`, `type`, `targetCount`, `editorType`, `dirtied`, `wasDirty`, `error`, `notes`, `properties` (default pass), `expanded` (forced pass), `contextMenus` |
 | `census` | a type left to Unity's default inspector: its resolved `editorType`, instance and file counts, `nonObjectCollections`, `nestedInitializers` |
 | `footer` | counts of entries, errors, dirtied entries, entries that were already dirty, unsettled passes and census records; `cancelled` |
@@ -178,6 +374,8 @@ the GameObject, including missing scripts.
 - **Label and state.**
   - `label`, `labelHidden` and `labelSource` describe the label.
   - `visible`, `enabled` and `expanded` give the property's state.
+  - `guiEnabled` is `GUI.enabled` as the property starts drawing. Only the Quetz dump writes it; Odin's dumps hold
+    false.
 - **Value.**
   - `valueType` is the declared type. `managedType` is the concrete type of a managed reference, or `null`.
   - `valueState` is Odin's value state for multi-target trees, for example `collectionLengthConflict` or
@@ -313,3 +511,29 @@ Still to observe:
   shows that a value drawer which rewrites its value while drawing dirties the owner on the first draw. Whether that
   is the cause here is not checked yet;
 - the one project still to dump on 6000.3, once its editor is free.
+
+## Quetz against Odin (Unity 6000.3.20f1 and 2022.3.62f2, 2026-12-10)
+
+The first production project was copied, Odin was removed from the copy, and the copy was dumped with Quetz in fresh
+editors. Its frozen Odin dump was the reference, without the parity fixtures it also holds:
+
+- **Entries.** 797 on both sides, none missing or extra. Each Quetz dump has 1 error, the type default that Odin could
+  not create either, 0 dirtied and 0 unsettled.
+- **The gate.** 521 entries have no collection in either dump: 512 compare exact and 9 compare on the model only. All
+  9 stop at a message height, which Quetz does not draw yet. Nothing failed and the allowlist was empty. The C# compare
+  and a second implementation of the same rules, kept outside the package, gave the same status for every entry.
+- **Census.** Quetz's census holds 197 types. Odin's also lists 9 third-party scripts that the copy does not compile;
+  they are reported.
+- **Determinism.** Two Quetz dumps match line for line.
+- **Inspect All** was clean: 797 targets, 0 dirtied, 0 console errors, 0 wrong editors and 0 changed files. 149
+  targets have project editors, listed and not created. Of the census types, 174 got a fallback editor with a root and
+  23 have their own editors. A font asset changed when a scene opened, which the report lists as information.
+
+The parity fixtures were compared against a fresh Odin dump of the same fixtures, on each Unity version:
+
+- 25 entries: 14 exact, 2 on the model only (a message height), and 9 allowed: the 3 heals of
+  [Decisions.md, Q28](Decisions.md#q28), 4 entries whose `AssetSelector` member Odin draws without a label, and 2
+  whose `[TextArea]` Odin draws with its own drawer. The last two kinds are `P3` rows: their drawers come later.
+- The `[DisableQuetzInspector]` fixture is missing in Quetz by design and is allowlisted with `QUETZ`.
+- `guiEnabled` matched the expected GUI state on all 2,371 visible records.
+- Inspect All found only the 3 expected heals.

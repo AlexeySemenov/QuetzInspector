@@ -31,7 +31,7 @@ namespace PD.QuetzInspector.Editor.Activation
         private readonly bool serializeReferenceActivates;
         private readonly Func<Type, bool> isOptedOut;
         private readonly Dictionary<Type, string> hostResults = new Dictionary<Type, string>();
-        private readonly Dictionary<Type, string> fieldTypeResults = new Dictionary<Type, string>();
+        private readonly Dictionary<(Type, int), string> fieldTypeResults = new Dictionary<(Type, int), string>();
         private readonly HashSet<Type> inProgress = new HashSet<Type>();
         private readonly Dictionary<Assembly, bool> projectAssemblies = new Dictionary<Assembly, bool>();
         private int cycleHits;
@@ -244,7 +244,9 @@ namespace PD.QuetzInspector.Editor.Activation
                 return null;
             }
 
-            if (fieldTypeResults.TryGetValue(type, out string cached))
+            // Unity stops serializing at a fixed depth, so a type reached deeper has fewer levels left: its answer is kept per depth, and
+            // which host was checked first cannot change what a later one gets.
+            if (fieldTypeResults.TryGetValue((type, depth), out string cached))
             {
                 return cached;
             }
@@ -283,7 +285,7 @@ namespace PD.QuetzInspector.Editor.Activation
             // A negative answer reached through a type still being evaluated may change once that type finishes.
             if (reason != null || cycleHits == cycleHitsBefore)
             {
-                fieldTypeResults[type] = reason;
+                fieldTypeResults[(type, depth)] = reason;
             }
 
             return reason;

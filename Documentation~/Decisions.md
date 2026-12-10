@@ -108,6 +108,8 @@ Observed on 2026-12-08 in one editor.
   - Static `[ShowInInspector]` members.
   - `PropertyOrder` on a group.
 
+  Until they are observed, Quetz follows [K2](#k2).
+
 ### Q02
 
 **`MinValue` and `MaxValue`.** Answered.
@@ -651,7 +653,7 @@ and of an unrelated object, with every handler call recorded.
 **Quetz.** Commit on Enter and on focus loss, one callback per commit; Escape discards. This is departure
 [D2](#departures-from-odin).
 
-**Left.** A comparison with Unity's own `[Delayed]` on focus loss (fixture gap).
+**Left.** A comparison with Unity's own `[Delayed]` on focus loss, on the Unity `[Delayed]` member the fixtures now hold.
 
 ### Q26
 
@@ -932,6 +934,374 @@ Copy, Paste, Revert or Duplicate, and whether a right-click on a row reaches the
   - Closed generic subtypes.
   - Types in other namespaces or assemblies.
 
+## Inspector core
+
+The inspector core draws every activated type with Quetz's own property tree (Phase 2). Its layout was matched against
+Odin's golden masters of a production project and of the parity fixtures ([GoldenMaster.md](GoldenMaster.md#quetz-side)),
+at 450 px in the dump host, on Unity 6000.3.20f1 and 2022.3.62f2.
+
+- **L entries** record Odin's layout as those dumps show it. Quetz reproduces each to the recorded 0.01 px.
+- **K entries** record what Quetz decided where Odin gave no answer, or where Quetz has to choose for itself.
+
+| Id | Topic |
+|---|---|
+| [L1](#l1) | Block margins and the root inset |
+| [L2](#l2) | Vertical rhythm |
+| [L3](#l3) | `Header` and `Space` rows |
+| [L4](#l4) | `[Min]` rows |
+| [L5](#l5) | The value column |
+| [L6](#l6) | Vectors |
+| [L7](#l7) | `Rect` |
+| [L8](#l8) | `HorizontalGroup` columns |
+| [L9](#l9) | `InlineProperty` |
+| [L10](#l10) | Buttons |
+| [K1](#k1) | Activation |
+| [K2](#k2) | Members the dumps do not settle |
+| [K3](#k3) | Conditions and labels |
+| [K4](#k4) | Groups other than `HorizontalGroup` |
+| [K5](#k5) | Fields Unity draws |
+| [K6](#k6) | Delayed fields |
+| [K7](#k7) | `LayerMask` |
+| [K8](#k8) | Setters, buttons and handlers |
+| [K9](#k9) | When `OnValueChanged` runs |
+| [K10](#k10) | Writes through a value entry |
+| [K11](#k11) | Failures in project code |
+| [K12](#k12) | `ExitGUIException` |
+| [K13](#k13) | Project drawers |
+| [K14](#k14) | Structure changes |
+| [K15](#k15) | Mixed values |
+| [K16](#k16) | Read-only foldouts |
+| [K17](#k17) | `[ShowInInspector]` values |
+
+### L1
+
+**Block margins and the root inset.**
+
+- **Margins.** Every drawn block has a left and a right margin.
+  - 3 and 3: plain rows, Unity-drawn rows, vector rows, collapsed composites, `InlineProperty` hosts and interim
+    collections.
+  - 0 and 0: a `[Min]` row, a button, the 8 px reservation of a `Header` ([L3](#l3)) and the row of any other
+    decorator.
+  - An open composite takes the smaller margin of its children on each side; its own header row counts as 3 and 3.
+  - A `HorizontalGroup` passes on its first column's left margin, or 0 when an indent precedes the columns, and its last
+    column's right margin. Other group kinds take the smallest margins of their children.
+- **Placement.** In a list whose smallest margins are mL, a block with margins m sits at
+  `x = list x + m.left − mL.left` and is `list width + mL.left + mL.right − m.left − m.right` wide. A plain row is
+  therefore at 21/422 in a list that holds a zero-margin block, and at 18/428 otherwise.
+- **The root list.** On 6000.3 a ScriptableObject's root list is not inset: every root block is at 18/428. A
+  MonoBehaviour's root list follows the rule. On 2022.3 both follow it.
+- **Indentation** does not move rects. A child block has its parent's x and width, and depth shows only in the label,
+  15 px per level.
+- **Evidence.** All 10,639 rows of the production project; the fixtures' MonoBehaviour whose first member has a
+  `Header` (21/422) and its two-column `HorizontalGroup` (21/422, columns 209.5 wide).
+
+### L2
+
+**Vertical rhythm.**
+
+- The first drawn root block is at y 24: the 4 px top, the Script row of 18 and a 2 px gap.
+- Blocks follow each other 2 px apart. The gap is 0 between two zero-margin blocks (button after button, group after
+  group, button and group), between two `[Min]` rows, and between a `[Min]` row and a `Header` block.
+- A hidden member takes no space and no gap.
+- An open foldout's first child is 20 px below the start of its field: the 18 px header and 2. An open composite is its
+  decorators, plus 18 + 2, plus its children with 2 px between them, with nothing below the last child.
+- **Evidence.** All 11,969 y values of the production project.
+
+### L3
+
+**`Header` and `Space` rows.**
+
+- **`Header`.** It is drawn in the list just above the member's block, and the recorded block includes it:
+  - an 8 px zero-margin reservation, left out on the first root block drawn;
+  - an 18 px label row with the field's side margins;
+  - the 2 px top margin of the field.
+
+  A `Header` therefore adds 28 px, or 20 on the first root block, and n of them add 28 or 20, plus 28 for each further
+  one. A nested first child keeps 28. The text is bold 12 pt, its cap top 12 px below the block top ([Q27](#q27)).
+- **`Space(n)`.** A plain layout space of n px with no gap before it. The next row's 2 px follow, so a `Space` block is
+  n + 2 + the field.
+- **Evidence.** 372 `Header` blocks of 28 px and 56 of 20 in the production project, all on ScriptableObject roots; the
+  fixtures' MonoBehaviour first member (h 38, inset like a plain row) and `[Space(10)]` (h 30, no gap before it).
+
+### L4
+
+**`[Min]` rows.**
+
+- A field with Unity's `[Min]` is a 20 px block with zero margins. Its field sits in the 18 px band 1 px below the block
+  top. It is 0 px from a neighbouring `[Min]` row and 2 px from a plain row.
+- **Quetz.** Draws Unity's own field in that band ([K5](#k5)). Odin's second `Header` on `[Header]` + `[Min]` is not
+  copied, departure [D13](#departures-from-odin).
+- **Evidence.** The fixtures' two `[Min]` members (h 20 each, 0 px apart), and over 3,000 such rows in three other
+  production projects.
+
+### L5
+
+**The value column.**
+
+- Values start at `row x + labelWidth + 2`, rounded half to even. The value column is the row's width less
+  `labelWidth + 2`, rounded the same way.
+- At 450 px the label width is 163 on 6000.3, so values start 165 px right of the row. On 2022.3 it is 162.5, so a row at
+  18 starts its values at 182 and a row inset to 21 at 186.
+- **Evidence.** Every vector component and every `InlineProperty` content rect. On 2022.3 the fixtures showed 64 x
+  differences under a single offset for all rows, and none under this rule.
+
+### L6
+
+**Vectors.**
+
+- `Vector2`, `Vector3`, `Vector4`, `Vector2Int` and `Vector3Int` are one row: the label, then n equal fields with 3 px
+  gaps over the value column ([L5](#l5)).
+  - Each field is `(W − 3 (n − 1)) / n` wide for a value column W; field i starts at `x0 + i (width + 3)`.
+  - Positions and widths are rounded half to even: a `Vector4` at 18/428 has fields at 183, 250, 316 and 382, each 64
+    wide.
+- Each component is recorded as a child of the row, labelled `X`, `Y`, `Z` and a lower-case `w`.
+- A `Quaternion` is one row of three components, its Euler angles ([Q24](#q24)), and has no recorded children.
+- **Evidence.** All 1,288 components of the production project.
+
+### L7
+
+**`Rect`.** A foldout like a composite's. Open, it holds a `Position` and a `Size` row, each a vector row over two of
+the `Rect`'s own fields; open, the block is 58 px. Their paths are `<rect>.position` and `<rect>.size`.
+
+### L8
+
+**`HorizontalGroup` columns.**
+
+- **The block** is 2 px, the tallest column, and 2 px: 22 for single-line columns. Rows and blocks inside a column take
+  the column's x and width exactly.
+- **The region** is the block shifted right by 15 px per indent level, or the `InlineProperty` content region.
+- **Widths** come from the `HorizontalGroup` attribute of each column's first member:
+  - 0 or less is automatic;
+  - up to 1 is that share of the region, with no gap taken off;
+  - above 1 is pixels.
+
+  Automatic columns share what fixed columns and the 3 px gaps leave. Widths are not rounded, and fixed shares can
+  overflow by the gaps: 0.5 and 0.5 of 428 give 214 at 18 and 214 at 235.
+- **Hidden columns.** A column whose members are all hidden is dropped and the others share its width ([Q29](#q29)).
+- **Labels.** Each column's label width is `max(0.45 × column width − 40, 60)` ([Q16](#q16)).
+- `MarginLeft` and `MarginRight` are ignored, departure [D14](#departures-from-odin).
+- **Evidence.** An automatic column beside a 0.3 one: 296.6 and 128.4; 0.65 and 0.35 of a 263 px content region: 170.95
+  at 183 and 92.05 at 356.95.
+
+### L9
+
+**`InlineProperty`.**
+
+- No foldout: the children are always drawn, with the indent level reset to 0.
+- With a label, the label sits in the label column of the first line and the content takes the value column
+  ([L5](#l5)). The content's own list keeps the inset rule of [L1](#l1). With `HideLabel` the content is the host's own
+  list.
+- The host has the content's height and takes its top and bottom margins from the content. Its side margins are 3 and 3.
+- The content's labels restart the root label width from the content's left edge, or use `LabelWidth` when it is set
+  ([Q27](#q27)).
+- **Evidence.** Two rows inside a labelled host: 38 px, the rows at 183/263. A `HorizontalGroup` inside one: 22 px,
+  the group at 183/263.
+
+### L10
+
+**Buttons.** One zero-margin row across the whole width: 18 px for `Small`, the default, 31 for `Large`, or
+`ButtonHeight`. Consecutive buttons have no gap between them, so small ones follow each other every 18 px ([L2](#l2)).
+
+### K1
+
+**Activation.**
+
+- A MonoBehaviour or ScriptableObject type is drawn by Quetz when the walk of
+  [GoldenMaster.md](GoldenMaster.md#which-objects-are-recorded) selects it with Quetz's attributes. That holds when a
+  Quetz attribute sits on the type, a member or a type it serializes; when it carries an attribute a project
+  `QuetzAttributeDrawer` targets; when it holds a value type a project `QuetzValueDrawer` targets; or when it holds a
+  `[SerializeReference]` field.
+- These keep their own or Unity's editor: a type with its own editor, a `[DisableQuetzInspector]` type, and the
+  package's own types.
+- The answer does not depend on the order in which types are checked. A field type's answer is kept per serialization
+  depth, because Unity's depth limit makes the answer depend on the depth at which the type is reached.
+
+### K2
+
+**Members the dumps do not settle** ([Q01](#q01), Left).
+
+- Static `[ShowInInspector]` members and static buttons sort like instance ones, by declaration.
+- An override sits at its base declaration.
+- A `new` `[Button]` or `[ShowInInspector]` member that hides a shown base member visible to it takes that member's
+  place. It keeps the base member's position and brings its own method or property, attributes and label.
+  - A private base member is not hidden in C#: both stay, and they share a path.
+  - Unity-serialized fields are never merged.
+- A static button, setter or `OnValueChanged` handler runs once; an instance one runs once per target, in target order.
+- A method with parameters gets no button and is logged once.
+- `PropertyOrder` on a group attribute is ignored: the group sits where its first member sits.
+
+### K3
+
+**Conditions and labels.**
+
+- Several `ShowIf` and `HideIf` on one member combine with AND: the member is visible when every `ShowIf` holds and no
+  `HideIf` does. `EnableIf` and `DisableIf` combine the same way. `ReadOnly` makes the member not editable.
+- A condition names a field, a property or a parameterless method, static or instance, of any access, and is read on
+  the first target's live parent ([Q04](#q04), [Q34](#q34)).
+- A condition that Quetz cannot evaluate leaves the member visible and enabled, and is logged once. An `@` expression
+  or a name that resolves to nothing is a warning; a read that throws is an error.
+- A `LabelText` that starts with `$` or `@` shows the member's nicified name and is logged once, until expressions are
+  evaluated.
+
+### K4
+
+**Groups other than `HorizontalGroup`.**
+
+- Every group attribute builds a group node, so the members and every later sibling index match Odin's model.
+- `VerticalGroup`, `BoxGroup`, `ButtonGroup` and `TitleGroup` draw their members as a plain stack, with no chrome, until
+  their own drawing arrives.
+- A group none of whose members is visible is neither drawn nor recorded.
+
+### K5
+
+**Fields Unity draws.**
+
+- Unity's own field draws:
+  - a field whose Unity property drawer draws in IMGUI;
+  - a `[Min]` field ([L4](#l4));
+  - a type Quetz has no control for, such as `Hash128`, `Bounds`, `RectInt` or `char`.
+
+  Quetz still applies the member's visibility, label and tooltip.
+- **Decorators.** When Unity's drawer is the field's only drawer, Quetz draws the field's Unity decorators itself
+  ([L3](#l3)) and has Unity skip them ([Spikes.md, R5](Spikes.md#unity-internals-the-inspector-core-reads)). With
+  stacked drawers, Unity draws the field whole, decorators included (A6).
+- **A drawer without IMGUI** gives an object field for a Unity object field (A4); any other field is drawn by Quetz's own
+  drawers (D6).
+- **If Unity's drawer lookup changes,** the package says so once and finds drawers through public reflection. Unity then
+  draws each field that has a drawer whole, its decorators included.
+- **`[TextArea]`** is Unity's drawer, 66 px for up to three lines. Odin draws its own at 58 px; that drawer comes with
+  the other attribute drawers.
+
+### K6
+
+**Delayed fields.**
+
+- `DelayedProperty` commits on Enter and on focus loss and discards on Escape (D2). So does Unity's `[Delayed]`.
+- Quetz draws a delayed field with only its label inside Unity's property scope, and the field after it.
+  - Inside the scope, Unity's Escape handling writes the values of the last non-delayed number field edited onto the
+    property: silently on an int, with an error on a string. Unity's own `[Delayed]` drawer does this too.
+  - A Unity `[Delayed]` int, float or string whose only Unity drawer is Unity's own is therefore drawn by Quetz. With
+    another drawer stacked on it, Unity draws it.
+- A delayed `long` is a text field over invariant digits: text that is not a number keeps the value.
+- **Costs** until the pixel work: the label of a focused delayed field is not highlighted, and a delayed number cannot
+  be dragged by its label.
+
+### K7
+
+**`LayerMask`.**
+
+- A mask field over the named layers, in index order. Drawing never writes, departure [D11](#departures-from-odin).
+- A pick writes `~0` for Everything and 0 for Nothing. Otherwise it writes the picked named layers plus the stored bits
+  on unnamed layers. With several targets, each keeps its own unnamed bits.
+- Layer names are read at most once a second, shared by every field.
+- **Left for a person.** A pick in the native menu on two objects with different unnamed bits.
+
+### K8
+
+**Setters, buttons and handlers.**
+
+- **A `[ShowInInspector]` setter** runs after the event's pending writes, in the same event and undo group:
+  1. undo is recorded on every target;
+  2. every target is set dirty;
+  3. the setter runs per target, and a struct parent is written back;
+  4. prefab instance modifications are recorded.
+
+  A setter that saves its own asset leaves it clean.
+- **A button** runs after the event, from `EditorApplication.delayCall`, per target in target order. With
+  `DirtyOnClick`, the default, the same order applies around it, in one undo group named after the button.
+- **`OnValueChanged` handlers** run in the same order.
+
+### K9
+
+**When `OnValueChanged` runs.**
+
+- In the same event, right after the change is applied (A5). Each handler runs once per event, once per target on its
+  live parent.
+- A change runs the member's own handlers and every ancestor's `IncludeChildren` handlers.
+- A write through a value entry, such as a drawer's `SmartValue` or a heal, counts as a change. `SmartValue` and
+  `WeakSmartValue` on several targets run the handlers after the last target is written.
+- **Interim collections** ([D12](#departures-from-odin)).
+  - A change that keeps the size, or the managed reference, is a child change: only `IncludeChildren` handlers run.
+  - A size change or a new managed reference runs the member's own handlers too.
+  - A reordered list counts as a child change.
+- **After undo or redo** (A3), an `InvokeOnUndoRedo` handler runs only if its member's value changed. It records no
+  undo, so the redo stack survives.
+
+### K10
+
+**Writes through a value entry.** A project drawer's `SmartValue` or `SetValue` writes nothing when the value is equal.
+Otherwise it applies at once, in an undo group of its own named `Change <label>`, unless the current group was opened
+by such a write. A heal on the first draw after a selection is therefore one undo step and does not rename the
+selection's group ([Q28](#q28)).
+
+### K11
+
+**Failures in project code.**
+
+- **Code that runs every frame** is guarded: getters, conditions, drawers, and the `Equals`, `GetHashCode` and
+  `ToString` of values that Quetz compares or shows.
+  - A failure becomes an error box or a fallback.
+  - It logs one error per key per session, and the line names the key.
+  - Notes about what Quetz does not do yet are warnings, once per key.
+- **Code that a user action runs once** logs every failure: a setter, a handler or a button.
+- **A project drawer that throws** shows an error box from the next event on. The tree draws nothing more until the
+  next Layout.
+- **An exception from below a drawer's `CallNextDrawer`** is logged against the property, not the drawer. The drawer is
+  replaced by an error box only after three failed draws in a row.
+- **Nothing reaches the Inspector** except `ExitGUIException` ([K12](#k12)).
+
+### K12
+
+**`ExitGUIException`.**
+
+- From project code it always passes through, also when reflection has wrapped it, so Unity ends the GUI event.
+- A queued setter or handler that ends the event does not drop the calls queued after it, nor the handlers of the
+  setter's own member: they run while the event unwinds, still in the same event and undo group.
+- A button runs outside any GUI event, so its `ExitGUIException` ends that call only. The other targets still run.
+
+### K13
+
+**Project drawers.**
+
+- **Matching.** A `QuetzValueDrawer<T>` matches the member's declared type exactly, after its open generic arguments
+  are closed over that type.
+  - A generic constraint the type does not meet means no match.
+  - Subclasses do not match.
+  - When two value drawers match one type, the first by full type name wins and the other is logged.
+- **Lifetime.** One drawer instance per node, for as long as the node lives.
+- **The bracket around a drawer.**
+  - Pending writes are applied before it draws.
+  - Inside `CallNextDrawer` and after the drawer, writes are applied, and the tree reads its objects again if their
+    dirty counts moved.
+  - A drawer's `SerializedProperty` writes and its in-place heals followed by `SetDirty` both land.
+
+### K14
+
+**Structure changes.** When a node's property stops resolving, the rest of that event draws nothing. The nodes are
+rebuilt on the next Layout, and a repaint is requested.
+
+### K15
+
+**Mixed values.** A field shows Unity's mixed state only when its targets' values really differ. Each target is checked
+on its own, because Unity reports equal fields as different after a managed reference whose type differs between the
+targets. After a write from outside, Unity's cached mixed state is cleared before the tree reads it again.
+
+### K16
+
+**Read-only foldouts.** Under `ReadOnly`, `DisableIf` or a false `EnableIf`, a foldout still opens and closes
+([Q35](#q35), [D4](#departures-from-odin)). Only the toggle is enabled:
+
+- Unity's property menu on the header is the read-only one, with Copy and a disabled Paste.
+- The children stay greyed.
+
+### K17
+
+**`[ShowInInspector]` values.**
+
+- They are drawn by declared type. An int, long, float, double, bool, string, enum, Unity object, `Color` or
+  `Vector2/3/4` gets a control, and a get-only member's control is disabled. Any other type reads as one line of text.
+- A vector is one row through Unity's vector field, always in wide mode, so it stays on its row in a narrow inspector.
+
 ## Departures from Odin
 
 **Accepted with the plan**, before the observations:
@@ -959,6 +1329,20 @@ Copy, Paste, Revert or Duplicate, and whether a right-click on a row reaches the
 | D8 | A null element in a `CompletelyHidden` inline-editor list gets a visible object-field row | Draws it about 6 px high | [Q13](#q13) |
 | D9 | A returning `CustomAddFunction` runs once on each target's own instance | Runs once per target, always on the first target's instance | [Q14](#q14) |
 | D10 | With several targets, `EnumToggleButtons` show Unity's mixed state | Shows the first target's value with no mixed state | [Q20](#q20) |
+
+**Accepted with the inspector core** (2026-12-10):
+
+| Id | Quetz | Odin | Answer |
+|---|---|---|---|
+| D11 | Drawing a `LayerMask` never writes, also when the mask has bits on unnamed layers | Dirtied such masks on draw: a config of a production project, and the fixture prefab whose mask is `~0` | [K7](#k7) |
+| D12 | For now, lists, arrays, managed references and `InlineEditor` members in an activated type are drawn by Unity's property field, with Quetz's visibility and label | Its own list, managed-reference and inline-editor drawers | [K9](#k9) |
+
+**Proposed**, from the inspector core:
+
+| Id | Quetz | Odin | Answer |
+|---|---|---|---|
+| D13 | A `Header` above a `[Min]` field or an `AnimationCurve` is drawn once | Draws it twice: blocks of 76 and 73 px in other production projects | [L4](#l4) |
+| D14 | `HorizontalGroup`'s `MarginLeft` and `MarginRight` are ignored | Not observed: no member in the dumps sets them | [L8](#l8) |
 
 ## Checks left for a person
 
@@ -992,6 +1376,16 @@ in-memory copies or a throwaway branch.
 11. **Other lanes.**
     - Repeat the answers that name the Unity 2022.3 lane on Unity 2022.3.
     - Repeat Q02, Q05 and Q06 in a project with Odin Validator installed.
+12. **Inspector core.** In a project with Odin removed:
+    - Right-click an overridden field that Quetz draws on a prefab instance, and Revert it.
+    - Pick objects with the mouse in Unity's selector for an object field inside a `HorizontalGroup`, an
+      `InlineProperty` and a composite.
+    - Click a button with two objects selected.
+    - Right-click a delayed field's value area: Unity's property menu should still open ([K6](#k6)).
+    - Pick a layer on two objects whose masks have different unnamed bits ([K7](#k7)), and pick a value of a `[Flags]`
+      enum: each should write once and fire `OnValueChanged` once.
+    - Compare `Header`, `Space` and `[Min]` rows with Odin's, and a type Quetz does not draw with Unity's own inspector.
+    - Run **Inspect All** and **Compare Odin and Quetz Dumps...** from the menu ([GoldenMaster.md](GoldenMaster.md#quetz-side)).
 
 ## Fixture gaps
 
@@ -1014,8 +1408,7 @@ Additions that would close the open parts above:
   - A `[SerializeReference]` array and a struct implementing `IShape`.
   - A void `CustomAddFunction`.
   - A last element sharing a sub-reference.
-- **Other members ([Q17](#q17), [Q18](#q18), [Q19](#q19), [Q22](#q22), [Q25](#q25), [Q26](#q26)).**
-  - A Unity `[Delayed]` member.
+- **Other members ([Q17](#q17), [Q18](#q18), [Q19](#q19), [Q22](#q22), [Q26](#q26)).**
   - A deterministic, sorted sprite list for `ValueDropdown`.
   - A Unity-object `AssetSelector` with `FlattenTreeView`.
   - `PreviewField` with the default alignment.
@@ -1026,6 +1419,5 @@ Additions that would close the open parts above:
   - Full-editor and preview modes.
   - An inlined type with a custom editor.
 - **Context ([Q15](#q15), [Q30](#q30)).**
-  - A prefab instance with an override.
   - A second object list to drag between.
   - A struct-valued member with a shallow `OnValueChanged`.

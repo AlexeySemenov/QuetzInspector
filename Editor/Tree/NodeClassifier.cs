@@ -1,0 +1,256 @@
+using System;
+using PD.QuetzInspector.Editor.Diagnostics;
+using PD.QuetzInspector.Editor.Unity;
+using UnityEditor;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace PD.QuetzInspector.Editor.Tree
+{
+    /// <summary>Decides a node's kind, its golden-master record kind and Unity's drawer for it.</summary>
+    internal static class NodeClassifier
+    {
+        public static void Classify(QuetzProperty node)
+        {
+            node.RecordKind = GoldenMasterKinds.Value;
+            SerializedProperty property = node.SerializedProperty;
+            MemberEntry member = node.Member;
+            if (member != null && member.Category == MemberCategory.Method)
+            {
+                node.Kind = PropertyKind.Method;
+                node.RecordKind = GoldenMasterKinds.Method;
+                return;
+            }
+
+            if (property == null)
+            {
+                node.Kind = PropertyKind.Reflected;
+                node.RecordKind = ReflectedRecordKind(node);
+                return;
+            }
+
+            switch (property.propertyType)
+            {
+                case SerializedPropertyType.ManagedReference:
+                    node.Kind = PropertyKind.Interim;
+                    node.RecordKind = GoldenMasterKinds.ManagedReference;
+                    return;
+            }
+
+            if (property.isFixedBuffer)
+            {
+                node.Kind = PropertyKind.UnityDefault;
+                return;
+            }
+
+            if (property.isArray && property.propertyType != SerializedPropertyType.String)
+            {
+                node.Kind = PropertyKind.Interim;
+                node.RecordKind = GoldenMasterKinds.List;
+                return;
+            }
+
+            if (property.propertyType == SerializedPropertyType.ObjectReference && member != null && member.HasAttribute<InlineEditorAttribute>())
+            {
+                node.Kind = PropertyKind.Interim;
+                node.RecordKind = GoldenMasterKinds.InlineEditor;
+                return;
+            }
+
+            node.UnityDrawer = UnityInternals.GetDrawerInfo(property);
+            if (member != null && member.HasAttribute<MinAttribute>())
+            {
+                // Unity's [Min] row (Decisions.md, L4), whatever the drawer lookup says.
+                node.Kind = PropertyKind.UnityDrawn;
+                return;
+            }
+
+            if (IsUnityDelayedField(node.UnityDrawer, member, property))
+            {
+                // Unity's own drawer for [Delayed] draws the field inside its property scope, where Escape writes the values another
+                // number field left in Unity's text editor; the leaf's delayed variant keeps only the label in that scope.
+                node.Kind = PropertyKind.Leaf;
+                return;
+            }
+
+            if (node.UnityDrawer.HasDrawer)
+            {
+                if (node.UnityDrawer.HasImgui)
+                {
+                    node.Kind = PropertyKind.UnityDrawn;
+                    return;
+                }
+
+                if (property.propertyType == SerializedPropertyType.ObjectReference)
+                {
+                    // A4: a Unity object whose drawer exists only in UI Toolkit is an object field.
+                    node.Kind = PropertyKind.Leaf;
+                    return;
+                }
+
+                // D6: any other type without an IMGUI drawer is drawn by Quetz.
+            }
+
+            ClassifyByType(node, property);
+        }
+
+        /// <summary>A number or text field whose only Unity drawer is Unity's built-in one for its [Delayed].</summary>
+        private static bool IsUnityDelayedField(UnityDrawerInfo drawer, MemberEntry member, SerializedProperty property)
+        {
+            if (member == null || !drawer.HasDrawer || !drawer.IsAttributeBound || drawer.DrawerCount > 1 || !member.HasAttribute<DelayedAttribute>())
+            {
+                return false;
+            }
+
+            switch (property.propertyType)
+            {
+                case SerializedPropertyType.Integer:
+                case SerializedPropertyType.Float:
+                case SerializedPropertyType.String:
+                    break;
+                default:
+                    return false;
+            }
+
+            // The drawer list without Unity's internals creates drawers without their attribute.
+            object attribute = drawer.Drawer.attribute;
+            return (attribute == null || attribute is DelayedAttribute) && drawer.Drawer.GetType().Assembly == typeof(PropertyDrawer).Assembly;
+        }
+
+        private static void ClassifyByType(QuetzProperty node, SerializedProperty property)
+        {
+            switch (property.propertyType)
+            {
+                case SerializedPropertyType.Integer:
+                case SerializedPropertyType.Boolean:
+                case SerializedPropertyType.Float:
+                case SerializedPropertyType.String:
+                case SerializedPropertyType.Color:
+                case SerializedPropertyType.ObjectReference:
+                case SerializedPropertyType.LayerMask:
+                case SerializedPropertyType.Enum:
+                case SerializedPropertyType.AnimationCurve:
+                case SerializedPropertyType.Gradient:
+                case SerializedPropertyType.Quaternion:
+                    node.Kind = PropertyKind.Leaf;
+                    return;
+                case SerializedPropertyType.Vector2:
+                case SerializedPropertyType.Vector2Int:
+                    node.Kind = PropertyKind.Vector;
+                    node.ComponentCount = 2;
+                    return;
+                case SerializedPropertyType.Vector3:
+                case SerializedPropertyType.Vector3Int:
+                    node.Kind = PropertyKind.Vector;
+                    node.ComponentCount = 3;
+                    return;
+                case SerializedPropertyType.Vector4:
+                    node.Kind = PropertyKind.Vector;
+                    node.ComponentCount = 4;
+                    return;
+                case SerializedPropertyType.Rect:
+                    node.Kind = PropertyKind.RectFoldout;
+                    return;
+                case SerializedPropertyType.Generic:
+                    node.Kind = PropertyKind.Composite;
+                    node.IsInline = node.Member != null && node.Member.HasAttribute<InlinePropertyAttribute>();
+                    return;
+                default:
+                    node.Kind = PropertyKind.UnityDefault;
+                    return;
+            }
+        }
+
+        /// <summary>Odin's record kind for a reflected member, from its declared type.</summary>
+        private static string ReflectedRecordKind(QuetzProperty node)
+        {
+            Type valueType = node.ValueType;
+            if (valueType == null)
+            {
+                return GoldenMasterKinds.Value;
+            }
+
+            if (valueType.IsArray || Activation.InspectorFeatureScanner.GetCollectionElementType(valueType) != null)
+            {
+                return GoldenMasterKinds.List;
+            }
+
+            if (typeof(Object).IsAssignableFrom(valueType) && node.Member != null && node.Member.HasAttribute<InlineEditorAttribute>())
+            {
+                return GoldenMasterKinds.InlineEditor;
+            }
+
+            return GoldenMasterKinds.Value;
+        }
+
+        /// <summary>The declared type of a native serialized child that has no managed field, from Unity's property type.</summary>
+        public static Type NativeValueType(SerializedProperty property)
+        {
+            switch (property.propertyType)
+            {
+                case SerializedPropertyType.Integer:
+                    switch (property.type)
+                    {
+                        case "long":
+                            return typeof(long);
+                        case "uint":
+                            return typeof(uint);
+                        case "ulong":
+                            return typeof(ulong);
+                        case "short":
+                            return typeof(short);
+                        case "ushort":
+                            return typeof(ushort);
+                        case "byte":
+                            return typeof(byte);
+                        case "sbyte":
+                            return typeof(sbyte);
+                        default:
+                            return typeof(int);
+                    }
+                case SerializedPropertyType.Boolean:
+                    return typeof(bool);
+                case SerializedPropertyType.Float:
+                    return property.type == "double" ? typeof(double) : typeof(float);
+                case SerializedPropertyType.String:
+                    return typeof(string);
+                case SerializedPropertyType.Color:
+                    return typeof(Color);
+                case SerializedPropertyType.ObjectReference:
+                    return typeof(Object);
+                case SerializedPropertyType.LayerMask:
+                    return typeof(LayerMask);
+                case SerializedPropertyType.Vector2:
+                    return typeof(Vector2);
+                case SerializedPropertyType.Vector3:
+                    return typeof(Vector3);
+                case SerializedPropertyType.Vector4:
+                    return typeof(Vector4);
+                case SerializedPropertyType.Rect:
+                    return typeof(Rect);
+                case SerializedPropertyType.Character:
+                    return typeof(char);
+                case SerializedPropertyType.AnimationCurve:
+                    return typeof(AnimationCurve);
+                case SerializedPropertyType.Bounds:
+                    return typeof(Bounds);
+                case SerializedPropertyType.Gradient:
+                    return typeof(Gradient);
+                case SerializedPropertyType.Quaternion:
+                    return typeof(Quaternion);
+                case SerializedPropertyType.Vector2Int:
+                    return typeof(Vector2Int);
+                case SerializedPropertyType.Vector3Int:
+                    return typeof(Vector3Int);
+                case SerializedPropertyType.RectInt:
+                    return typeof(RectInt);
+                case SerializedPropertyType.BoundsInt:
+                    return typeof(BoundsInt);
+                case SerializedPropertyType.Hash128:
+                    return typeof(Hash128);
+                default:
+                    return null;
+            }
+        }
+    }
+}

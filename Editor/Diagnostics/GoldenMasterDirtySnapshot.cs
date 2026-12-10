@@ -57,8 +57,11 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             return false;
         }
 
-        /// <summary>Puts back what moved; true when the drawing dirtied anything.</summary>
-        public bool RevertChanges(List<string> notes)
+        /// <summary>
+        /// Puts back what moved; true when the drawing dirtied anything. With <paramref name="clearUndo"/> the undo steps the drawing recorded
+        /// on a dirtied object are dropped first, so no later undo replays a heal onto the reloaded object.
+        /// </summary>
+        public bool RevertChanges(List<string> notes, bool clearUndo = false)
         {
             bool dirtied = false;
             foreach (KeyValuePair<Object, int> pair in counts)
@@ -70,6 +73,11 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 }
 
                 dirtied = true;
+                if (clearUndo)
+                {
+                    Undo.ClearUndo(item);
+                }
+
                 if (EditorUtility.IsPersistent(item) && !(item is GameObject) && !(item is Component))
                 {
                     notes.Add($"Drawing dirtied the asset '{item.name}'; it was unloaded to reload from disk.");

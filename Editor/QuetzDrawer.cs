@@ -1,4 +1,5 @@
 using System;
+using PD.QuetzInspector.Editor.Drawing;
 using UnityEngine;
 
 namespace PD.QuetzInspector.Editor
@@ -9,20 +10,40 @@ namespace PD.QuetzInspector.Editor
     /// </summary>
     public abstract class QuetzDrawer
     {
-        private Func<GUIContent, bool> next;
+        private DrawerLink next;
+        private Exception nested;
 
         public QuetzProperty Property { get; private set; }
 
-        internal void Setup(QuetzProperty property, Func<GUIContent, bool> nextDrawer)
+        /// <summary>Binds the drawer to its node and the link after it, once per node, and lets it initialize.</summary>
+        internal void Setup(QuetzProperty property, DrawerLink nextLink)
         {
             Property = property;
-            next = nextDrawer;
+            next = nextLink;
             Initialize();
         }
 
         internal void Draw(GUIContent label)
         {
+            nested = null;
             DrawPropertyLayout(label);
+        }
+
+        /// <summary>
+        /// Whether <paramref name="exception"/> came up through <see cref="CallNextDrawer"/> from the rest of the chain rather than from
+        /// the drawer's own code; answers once per draw.
+        /// </summary>
+        internal bool TakeNested(Exception exception)
+        {
+            bool passed = nested != null && ReferenceEquals(nested, exception);
+            nested = null;
+            return passed;
+        }
+
+        /// <summary>Asked once per node on a prototype instance before the drawer joins the node's chain.</summary>
+        internal bool CanDraw(QuetzProperty property)
+        {
+            return CanDrawProperty(property);
         }
 
         protected virtual void Initialize()
@@ -41,7 +62,31 @@ namespace PD.QuetzInspector.Editor
 
         protected bool CallNextDrawer(GUIContent label)
         {
-            return next != null && next(label);
+            if (next == null || Property == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                // Writes the drawer left pending through the SerializedProperty are applied first (Update would drop them); then a drawer
+                // that changed the live object in place and set it dirty (a heal) is read again before the next link draws it.
+                QuetzPropertyTree tree = Property.Tree;
+                tree.ApplyIfModified();
+                tree.ResyncIfFingerprintMoved();
+                return next.Draw(Property, label ?? GUIContent.none);
+            }
+            catch (Exception exception) when (RecordNested(exception))
+            {
+                // Never reached: the filter only records, before the drawer's own handlers run, that the exception came from below.
+                return false;
+            }
+        }
+
+        private bool RecordNested(Exception exception)
+        {
+            nested = exception;
+            return false;
         }
     }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PD.QuetzInspector.Editor.Resolvers;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -265,7 +266,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 GUILayout.EndArea();
                 completed = true;
             }
-            catch (Exception exception) when (!(exception is ExitGUIException))
+            catch (Exception exception) when (!InvokeGuard.IsExitGui(exception))
             {
                 // A drawer failure is recorded on the entry and the dump goes on with the next one.
                 pending.Error = exception;
@@ -329,7 +330,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             {
                 callback?.Invoke();
             }
-            catch (Exception exception) when (!(exception is ExitGUIException))
+            catch (Exception exception) when (!InvokeGuard.IsExitGui(exception))
             {
                 // Job code that runs inside a GUI pass; its failure ends the frame like a drawer failure does.
                 pending.Error = exception;

@@ -114,6 +114,7 @@ It ran in batch mode.
 | R2 | Which drawer and decorators does Unity pick for a given property? | The internal `ScriptAttributeUtility.GetHandler(SerializedProperty)` returns a `PropertyHandler`, and its members have the same names on both versions: `hasPropertyDrawer`, `propertyDrawer`, `decoratorDrawers`, `skipDecoratorDrawers`, and the fields `m_PropertyDrawers` and `m_DecoratorDrawers`. It reported Unity's own choice in every case tried: the attribute drawer, the decorators (`Header` and `Range` together on one field), the type-bound drawers, an array element's drawer, and a managed reference's drawer for the runtime type it holds. A managed reference whose type has no drawer, and a null one, report none. | yes | yes |
 | R3 | Can a drawer draw in IMGUI? | Public reflection tells: whether the drawer type overrides `PropertyDrawer.OnGUI`, `CreatePropertyGUI`, or both. Unity's `RangeDrawer` and `TextAreaDrawer` override both. The UI Toolkit-only test drawer overrides only `CreatePropertyGUI`. A package's localized-string drawer overrides only `OnGUI`. | yes | yes |
 | R4 | Which editor does Unity create? | The package's fallback editor for a MonoBehaviour and for a ScriptableObject that have no editor of their own. The project's editor for a type that has one. The built-in `TransformInspector` for `Transform`. | yes | yes |
+| R5 | Can Unity draw a field without its decorators? | Yes. Setting the handler's `skipDecoratorDrawers` around `EditorGUI.PropertyField` and `GetPropertyHeight` drops the decorators for a type-bound IMGUI drawer, an attribute drawer (`[Header][Range]`) and a field without a drawer: 55 px became 18, the drawer got the field's own y, and the decorators' `OnGUI` never ran. Unity caches the handler per property path, so the old value has to be put back. `OnGUISafe` does not stop a type-bound drawer that recurses into its own type. `HeaderDrawer.GetHeight()` is 27 and `SpaceDrawer` for 10 is 10. In a 450 px inspector the label width is 163 on 6000.3, which rounds it, and 162.5 on 2022.3. Asked later, in the Odin-free fixture projects of the inspector core. | yes | yes |
 
 ### What the core does because of this
 
@@ -122,6 +123,8 @@ It ran in batch mode.
   the same shape on both versions and already resolves attributes, array elements and managed references (R2).
 - `GetDrawerTypeForType` is a secondary lookup by type alone, picked by its parameter count (R1).
 - Before handing a property to Unity, it checks by public reflection that the drawer can draw in IMGUI (R3).
+- When Unity's drawer is a field's only drawer, Unity draws the field without its decorators and the core draws them
+  itself, with Odin's metrics (R5; [Decisions.md, K5](Decisions.md#k5)). The flag is set and put back around each call.
 - If any member is missing, it logs once and falls back to drawing with Quetz's own drawers.
 - The activation design stands: the fallback editors take only the types that have no other editor (R4).
 
