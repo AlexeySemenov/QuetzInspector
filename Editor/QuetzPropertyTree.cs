@@ -208,12 +208,20 @@ namespace PD.QuetzInspector.Editor
 
             ScriptRow.Draw(this);
             context.FirstRootBlock = FirstRootBlock();
-            using (RootLayout.Begin(this))
+            int fractions = FractionalLayout.BeginTree();
+            try
             {
-                for (int i = 0; i < rootProperties.Count && !context.Aborted; i++)
+                using (RootLayout.Begin(this))
                 {
-                    PropertyDrawing.Draw(rootProperties[i], context);
+                    for (int i = 0; i < rootProperties.Count && !context.Aborted; i++)
+                    {
+                        PropertyDrawing.Draw(rootProperties[i], context);
+                    }
                 }
+            }
+            finally
+            {
+                FractionalLayout.EndTree(fractions);
             }
         }
 

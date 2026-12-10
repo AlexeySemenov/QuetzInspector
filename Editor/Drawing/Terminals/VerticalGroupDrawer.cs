@@ -3,10 +3,10 @@ using UnityEngine;
 namespace PD.QuetzInspector.Editor.Drawing.Terminals
 {
     /// <summary>
-    /// Vertical, Box, Button and Title groups for now (Decisions.md, K4): the members stacked in the group's block with no chrome. Their geometry
-    /// is Phase 3's.
+    /// A VerticalGroup (Decisions.md, K4): the members stacked in the group's block with no chrome and no indent; its margins are its members'.
+    /// As a HorizontalGroup column it is the column (L8); standalone it is the same stack (no Odin data).
     /// </summary>
-    internal static class InterimGroupDrawer
+    internal static class VerticalGroupDrawer
     {
         public static void Draw(QuetzProperty node, GUIContent label)
         {

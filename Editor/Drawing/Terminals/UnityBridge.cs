@@ -75,7 +75,50 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
                 return;
             }
 
+            if (node.Clamp != null)
+            {
+                ClampPending(node, property);
+            }
+
             ValueChangeTracker.MarkChanged(node);
+        }
+
+        /// <summary>D1 on a numeric row Unity drew (a [Min] row with MinValue): the pending value is clamped before the tree applies it.</summary>
+        private static void ClampPending(QuetzProperty node, SerializedProperty property)
+        {
+            switch (property.propertyType)
+            {
+                case SerializedPropertyType.Float:
+                    if (node.ValueType == typeof(double))
+                    {
+                        double real = property.doubleValue;
+                        double clampedReal = node.Clamp.Clamp(node, real);
+                        if (!clampedReal.Equals(real))
+                        {
+                            property.doubleValue = clampedReal;
+                        }
+                    }
+                    else
+                    {
+                        float single = property.floatValue;
+                        float clampedSingle = node.Clamp.ClampFloat(node, single);
+                        if (!clampedSingle.Equals(single))
+                        {
+                            property.floatValue = clampedSingle;
+                        }
+                    }
+
+                    break;
+                case SerializedPropertyType.Integer:
+                    long whole = property.longValue;
+                    long clampedWhole = node.Clamp.ClampWhole(node, whole);
+                    if (clampedWhole != whole)
+                    {
+                        property.longValue = clampedWhole;
+                    }
+
+                    break;
+            }
         }
 
         /// <summary>

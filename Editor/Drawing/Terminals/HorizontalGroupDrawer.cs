@@ -74,6 +74,8 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
                 }
 
                 bool layout = Event.current.type == EventType.Layout;
+                bool repaint = Event.current.type == EventType.Repaint;
+                float tallestFraction = 0f;
                 float x = region.x + shift;
                 for (int c = 0; c < count && !context.Aborted; c++)
                 {
@@ -84,6 +86,7 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
 
                     float width = layout ? buffers.LayoutWidths[c] : buffers.DrawWidths[c];
                     buffers.Options[1] = GUILayout.MaxWidth(Mathf.Max(0f, Mathf.Floor(buffers.LayoutWidths[c])));
+                    int fractionFrame = repaint ? FractionalLayout.EnterColumn() : 0;
                     using (VerticalBlock.Begin(QuetzStyles.Column, buffers.Options))
                     using (QuetzLayout.OverrideScope.Begin(x, width))
                     using (IndentScope.Set(0))
@@ -92,7 +95,18 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
                         PropertyDrawing.Draw(visible[c], context);
                     }
 
+                    if (repaint)
+                    {
+                        tallestFraction = Mathf.Max(tallestFraction, FractionalLayout.ExitColumn(fractionFrame));
+                    }
+
                     x += width + ColumnGap;
+                }
+
+                if (repaint)
+                {
+                    // The row is as high as its tallest column; a column's message boxes carry the only fractions.
+                    FractionalLayout.Add(tallestFraction);
                 }
             }
         }

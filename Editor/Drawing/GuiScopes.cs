@@ -296,26 +296,4 @@ namespace PD.QuetzInspector.Editor.Drawing
             }
         }
     }
-
-    /// <summary>EditorGUIUtility.wideMode for the scope: Unity's multi-field controls keep their fields on the label's row.</summary>
-    internal readonly struct WideModeScope : IDisposable
-    {
-        private readonly bool previous;
-        private readonly bool active;
-
-        public WideModeScope(bool wideMode)
-        {
-            previous = EditorGUIUtility.wideMode;
-            active = true;
-            EditorGUIUtility.wideMode = wideMode;
-        }
-
-        public void Dispose()
-        {
-            if (active)
-            {
-                EditorGUIUtility.wideMode = previous;
-            }
-        }
-    }
 }

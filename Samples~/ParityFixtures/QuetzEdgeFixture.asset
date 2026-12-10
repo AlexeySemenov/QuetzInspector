@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0519ca76ff6c4737bb7fdf6ea0f9ffc4, type: 3}
+  m_Name: QuetzEdgeFixture
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzEdgeFixture
+  secondOnlyBelowMin: 0
+  secondOnlyRequired: {fileID: 11400000, guid: 1b22467913ada4042a68f4acb3386834, type: 2}
+  secondOnlyInvalid: 1
+  lowBound: 5
+  highBound: 1
+  crossed: 3
+  crossedReversed: 3
+  rangeWithMessage: 0.5
+  headerAboveMin: 0
+  bindsRefMessage: 0
+  bindsRefNullableType: 0
+  bindsRefType: 0
+  marginLeftColumn: 0
+  marginRightColumn: 0
+  sliderWithoutFields: {x: 0.25, y: 0.75}
+  inlineTier:
+    TopSpeed: 0
+    Acceleration: 0
+    Handling: 0
+    Cost: 0

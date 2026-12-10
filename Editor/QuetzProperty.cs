@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using PD.QuetzInspector.Editor.Drawing;
+using PD.QuetzInspector.Editor.Resolvers;
 using PD.QuetzInspector.Editor.State;
+using PD.QuetzInspector.Editor.State.Messages;
 using PD.QuetzInspector.Editor.Tree;
 using PD.QuetzInspector.Editor.Unity;
 using PD.QuetzInspector.Editor.Values;
@@ -51,6 +53,41 @@ namespace PD.QuetzInspector.Editor
         internal FieldInfo[] ParentChain;
 
         internal bool ParentChainResolved;
+
+        /// <summary>The compiled read of <see cref="ParentChain"/> (CompiledAccessors); built on first use, null when the chain is.</summary>
+        internal ExpressionReader<object> ParentReader;
+
+        internal bool ParentReaderResolved;
+
+        /// <summary>A LabelText given as "$member" or "@expression": evaluated on Layout (PropertyState); null for a literal label.</summary>
+        internal StringSlot LabelSlot;
+
+        /// <summary>A PropertyTooltip given as "$member" or "@expression": evaluated on Layout (PropertyState); null for a literal tooltip.</summary>
+        internal StringSlot TooltipSlot;
+
+        /// <summary>The "$"/"@" texts of the member's Title and SuffixLabel attributes, evaluated on Layout; null when all are literal.</summary>
+        internal AttributeTexts Texts;
+
+        /// <summary>A SuffixLabel beside the field (not an overlay): the field's row takes a right margin of 4 (BlockMargins).</summary>
+        internal bool HasSuffix;
+
+        /// <summary>The node's message sources (InfoBox, the validators, resolver faults), refilled into State.Messages on Layout; null when none.</summary>
+        internal MessageSet MessageSources;
+
+        /// <summary>MinValue/MaxValue on a numeric scalar or vector: the write sites clamp edits with it (Decisions.md, D1); null when none.</summary>
+        internal ClampRule Clamp;
+
+        /// <summary>
+        /// AssetSelector draws the member (Decisions.md Q18): the recorder writes its label as hidden, as Odin records it, while the label is
+        /// drawn.
+        /// </summary>
+        internal bool RecordsLabelHidden;
+
+        /// <summary>The ValueDropdown getter of a member ValueDropdown draws (Q17); null otherwise.</summary>
+        internal ValueSlot DropdownGetter;
+
+        /// <summary>Why the last read of the ValueDropdown items failed, or null: a resolver fault, tier 0 of the node's messages.</summary>
+        internal string DropdownFault;
 
         internal QuetzProperty(QuetzPropertyTree tree, QuetzProperty parent, string name, string path, int index, Attribute[] attributes, SerializedProperty serializedProperty)
         {

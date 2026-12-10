@@ -1,9 +1,9 @@
-# Phase 0 spikes
+# Spikes
 
 Phase 0 tested three sets of assumptions before any code that rests on them was written: those behind the migration
 wizard, the Unity internals the inspector core reads, and the measurements the performance baseline takes. The spikes ran on 2026-12-08, M11 on 2026-12-09, on Windows 11, under Unity
-6000.3.20f1 and 2022.3.62f2. Each result names the Unity versions it was seen on. Where only one version is named, the
-other was not run.
+6000.3.20f1 and 2022.3.62f2. The attribute drawers added a fourth set on 2026-12-10, the editor facts they rest on. Each
+result names the Unity versions it was seen on. Where only one version is named, the other was not run.
 
 ## Migration
 
@@ -178,3 +178,54 @@ Both ran in an interactive editor that was not in front.
 - **Saving.** While a dump or baseline runs, every asset and scene save is refused, and each refused file is named once
   in the editor log (M10). Drawing and the edit cycles can set off project code that saves; the put-back then still
   finds the old file on disk.
+
+## Editor facts the attribute drawers rest on
+
+The attribute drawers rest on facts about Unity's editor and its Mono runtime that no document states. They were read in
+the Odin-free fixture projects of the inspector core, by scratch editor scripts that measured, drew or called what is
+below, in batch mode or in an editor that was not in front. Where a fact came from Unity's own assemblies, it was read
+from their IL, never from a decompiled source.
+
+### Results
+
+| # | Question | Observed | 6000.3 | 2022.3 |
+|---|---|---|---|---|
+| I1 | Can expressions be compiled with `System.Linq.Expressions` in the editor? | Yes. Readers for conditions, numbers, texts and member paths compiled and ran, and so did validator calls with `ref string` and `ref InfoMessageType?` parameters passed straight through. No body needed the reflection fallback, over every resolver check, the fixtures and three production projects. | yes | yes |
+| I2 | Does `Delegate.DynamicInvoke` return by-ref results of a compiled lambda? | No. It copies the arguments of a closed compiled lambda, so `out` and `ref` results never reach the caller's array. Calling the delegate type's `Invoke` method returns them. | yes | yes |
+| I3 | Does a compiled call through a struct field change the field? | Yes, when the field is used as `Expression.Field` of its owner: the compiler emits the field's address, so a call through it, also through a nested or a static struct field, changes the field in place. A readonly field is copied first, as in C#. | yes | yes |
+| I4 | In what order does `Type.GetInterfaces()` list the interfaces an interface extends? | In no inheritance order. Unity's Mono lists a base interface before the interface that extends it: for `IHideTop : IHideMid : IHideBase` it answers `IHideBase, IHideMid`. .NET 8 answers the derived one first. | Mono, base first | Mono, base first |
+| I5 | How tall is a line of message text? | With the editor's default font at size 10, word-wrapped, one line is 12.11 px on 6000.3 (two 24.21, three 36.31) and 12 px on 2022.3. The height does not depend on the glyphs. One style reproduced every Odin message height of both lanes' dumps. | 12.11 px | 12 px |
+| I6 | Where does GUILayout put the children of a vertical group whose heights carry fractions? | Each child at the rounded exact y, with the rounded exact height, while the exact heights add up: a child whose exact y is 9381.53 is placed at 9382, and a column of 50.21 px blocks gives 50 px blocks. | yes | yes |
+| I7 | How large are the editor styles the drawers use? | Every one is 12 pt: the button style with padding 6 + 6, the middle mini button 3 + 3, the label 1 + 1, and the text area (3, 3, 2, 1) with word wrap. A text-area line is 14.53 px on 6000.3 and 15 px on 2022.3. `CalcSize` answers fractional widths on 6000.3 and whole pixels on 2022.3. | yes | yes |
+| I8 | How do popups and command events behave when an editor window is driven by script? | `EditorWindow.SendEvent` handles a command event before it returns. On 2022.3 a `PopupWindow` opened by a synthetic event closes again before the next editor tick. Unity's object selector takes the clicking view as its delegate only when a selector instance already exists before the synthetic click; on 2022.3 it never got one. | command yes | command yes, popup closes |
+| I9 | When does Unity's min-max slider report a change, and what does it store? | Read from the IL of `EditorGUIExt.DoMinMaxSlider` on 6000.3: `GUI.changed` is set on every mouse drag of a thumb or of the bar, also without a horizontal move, and never on the mouse down. `EditorGUI.MinMaxSlider` then stores the max as min + (max − min) in float32, so it can move by a unit in the last place while only the min was dragged. Drags behaved the same on 2022.3. | yes | drags alike |
+| I10 | Do cached styles and icons follow a switch of the editor theme? | Not by themselves. A theme switch reloads no domain, and a copy of an `EditorStyles` style keeps the skin it was made under. `EditorGUIUtility.IconContent(name)` keeps the texture it loaded first for the whole domain: its cache is cleared only by a language change. `EditorGUIUtility.FindTexture(name)` answers the current skin's variant (`cs Script Icon`, `console.*icon.sml`, `Toolbar Plus`). Setting the internal `EditorGUIUtility.skinIndex` writes the global `UserSkin` editor preference, so a check that flips it must put the preference back. | yes | yes |
+| I11 | How do `SerializedProperty`'s integer setters store a value outside the field's range? | They saturate to the field's own type: `intValue = 300` into a byte stores 255, `longValue = -1` into a uint stores 0, `longValue = 5000000000` into an int stores `int.MaxValue`. `longValue` reads and writes every width exactly, except a `ulong` above `long.MaxValue`, which it reads as negative and `ulongValue` holds. A `uint`-backed enum reads 2^31 and up as negative through `intValue`, and an `intValue` write of a negative stores 0 there. A `char` field is `SerializedPropertyType.Character`. A finite double beyond float's range written into a float field stores infinity, and 1e-300 stores 0. A `long`- or `ulong`-backed enum field logs "Unsupported enum type" and is not serialized. | yes | yes |
+
+### What the drawers do because of this
+
+- **Expressions** are compiled once and called through delegates made once, so no per-frame path runs reflection (I1).
+  The compiled delegates are called directly, never through `DynamicInvoke` (I2). A struct field on a path is emitted as a
+  field access, so it changes in place as C# changes it (I3). An interface-typed step sorts the interfaces it extends
+  itself instead of trusting `GetInterfaces()` (I4); [Decisions.md, K18](Decisions.md#k18).
+- **Message boxes** use the one calibrated style on both versions and let GUILayout measure the text (I5,
+  [Decisions.md, K20](Decisions.md#k20)). The recorder applies Odin's rounding of fractional blocks, which differs from
+  GUILayout's by at most a pixel (I6, [Decisions.md, L11](Decisions.md#l11)).
+- **Row metrics** of `ButtonGroup`, `EnumToggleButtons` and `[TextArea]` take the measured style sizes per version, so a
+  `ButtonGroup`'s half-pixel split rounds half to even on 2022.3 (I7; [Decisions.md, L14](Decisions.md#l14),
+  [L17](Decisions.md#l17), [L18](Decisions.md#l18)).
+- **Popup picks** reach the inspector as a command event that is handled before `SendEvent` returns, so an answer no
+  drawer takes in that event is dropped (I8, [Decisions.md, K23](Decisions.md#k23)). The object-selector route cannot be
+  driven reliably by script; it is a person check.
+- **`MinMaxSlider`** writes only a thumb that moved by more than float rounding
+  (I9, [Decisions.md, Q03](Decisions.md#q03)).
+- **Theme.** Cached styles are rebuilt when the skin differs from the one they were built under, and built-in icons load
+  per skin through `FindTexture` (I10, [Decisions.md, K25](Decisions.md#k25)).
+- **Writes of whole numbers and enums** check the range before any setter, because a setter saturates silently, and go
+  through `longValue`, or `ulongValue` for a `ulong` (I11; [Decisions.md, Q20](Decisions.md#q20),
+  [K23](Decisions.md#k23)).
+
+### Left for a person
+
+- A real switch of the editor theme in Preferences, with the drawers in view (I10).
+- A pick in Unity's object selector, with the mouse, on both versions (I8).

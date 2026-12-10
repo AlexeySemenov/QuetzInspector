@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using PD.QuetzInspector.Editor.Resolvers;
 using PD.QuetzInspector.Editor.Utilities;
 
 namespace PD.QuetzInspector.Editor.Tree
@@ -43,6 +44,13 @@ namespace PD.QuetzInspector.Editor.Tree
         private string getterFault;
         private string hashKey;
         private string formatKey;
+        private ExpressionReader<object> valueReader;
+
+        /// <summary>
+        /// The member's value on its owner, boxed, compiled once (CompiledAccessors); a field or a readable property only. A property getter is
+        /// project code: call it inside InvokeGuard.
+        /// </summary>
+        public ExpressionReader<object> ValueReader => valueReader ?? (valueReader = CompiledAccessors.MemberValue(Member));
 
         /// <summary>The log key of a reflected property's getter, built once: Layout reads the getter on every pass.</summary>
         public string GetterKey => getterKey ?? (getterKey = "get:" + TypeNames.Format(Member?.DeclaringType) + "." + Member?.Name);

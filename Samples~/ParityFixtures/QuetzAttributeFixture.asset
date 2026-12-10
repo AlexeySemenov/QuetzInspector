@@ -1,0 +1,127 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ba021df2dc3d49d3b78fa8aa177c69d2, type: 3}
+  m_Name: QuetzAttributeFixture
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzAttributeFixture
+  minFloat: 0
+  minIntBelow: 0
+  minDouble: 0.5
+  minEpsilon: 0
+  centBelow: 0
+  fractionBelow: 0.3
+  lowLimit: 0
+  highLimit: 10
+  between: 3
+  maxFloat: 10
+  maxConstAbove: 6
+  maxIntAbove: 5
+  <AutoProperty>k__BackingField: 0
+  vectorBelowMin: {x: -1, y: 2, z: -3, w: 4}
+  vectorAboveMax: {x: 2, y: 0}
+  cellBelowMin: {x: -1, y: 0, z: 2}
+  range01: {x: 0.2, y: 0.8}
+  rangeConst: {x: 1, y: 2}
+  sliderOutOfRange: {x: -0.5, y: 1.5}
+  hasGlint: 1
+  glintWindow: {x: 0.55, y: 1}
+  overlaySuffix: 0
+  longSuffix: 30
+  suffixUnderMin: -1
+  suffixUnderHeader: 0
+  requiredNull: {fileID: 0}
+  requiredString: 
+  requiredSet: {fileID: 11400000, guid: 1b22467913ada4042a68f4acb3386834, type: 2}
+  requiredUnderHeader: {fileID: 0}
+  requiredUnderSpace: {fileID: 0}
+  validated: 0
+  validatedByString: 0
+  validateDefaultText: 0
+  validateWarning: 0
+  validateInfo: 0
+  validateNone: 0
+  validateRefMessage: 0
+  validateRefNullableType: 0
+  validateStatic: 1
+  infoPlain: 0
+  infoWarning: 0
+  infoError: 0
+  infoNone: 0
+  infoDollarProperty: 0
+  infoDollarField: 0
+  infoDollarMethod: 0
+  infoExpression: 0
+  errorMessage: Expression error text.
+  emptyMessage: 
+  twoBoxes: 0
+  infoThenValidators: 0
+  minThenValidate: 0
+  requiredThenInfo: {fileID: 0}
+  wrapping: 0
+  wrappingValidation: 0
+  stackedValidators: {fileID: 0}
+  assetsOnlyNull: {fileID: 0}
+  assetsOnlyAsset: {fileID: 11400000, guid: 1b22467913ada4042a68f4acb3386834, type: 2}
+  infoOnMinRow: 0.3
+  settings:
+    idleReset: 0.05
+    step: 1
+  drawnLeaf:
+    value: 0
+  narrowLabel: 
+  duration:
+    Days: 0
+    Hours: 0
+    Minutes: 0
+  inlineDuration:
+    Days: 0
+    Hours: 0
+    Minutes: 0
+  multiLine: 'first
+
+    second'
+  multiLineDefault: 
+  tooltipField: 0
+  notes: 'First line
+
+    Second line'
+  hint: 
+  wrappedNotes: A note that wraps over three lines in the text area of this inspector,
+    so the row grows with the text it holds.
+  toggles: 1
+  sources: 7
+  partialSources: 5
+  narrowToggles: 1
+  wideToggles: 1
+  previewRight: {fileID: 0}
+  previewLeft: {fileID: 0}
+  previewTall: {fileID: 0}
+  previewInt: {fileID: 0}
+  <PreviewAutoProperty>k__BackingField: {fileID: 0}
+  previewDefault: {fileID: 0}
+  previewPrefab: {fileID: 0}
+  previewMaterial: {fileID: 0}
+  selected: {fileID: 0}
+  flatSelected: {fileID: 0}
+  quality: 0
+  typedDropdown: first
+  objectDropdown: {fileID: 0}
+  rank: 
+  searchable: 0
+  toggle: 1
+  kind: 1
+  shownByExpression: 0
+  hiddenByCall: 0
+  shownByNegatedString: 0
+  disabledByExpression: 0
+  enabledInPlayMode: 0
+  shownByEnumValue: 0
+  enabledByEnumValue: 0

@@ -1,5 +1,6 @@
 using System;
 using PD.QuetzInspector.Editor.Diagnostics;
+using PD.QuetzInspector.Editor.Resolvers;
 using PD.QuetzInspector.Editor.Unity;
 using UnityEditor;
 using UnityEngine;
@@ -65,6 +66,13 @@ namespace PD.QuetzInspector.Editor.Tree
                 return;
             }
 
+            if (IsUnityTextArea(node.UnityDrawer, member, property))
+            {
+                // Odin's TextArea drawer replaces Unity's own for [TextArea] (Decisions.md, K5): a leaf with the TextArea terminal.
+                node.Kind = PropertyKind.Leaf;
+                return;
+            }
+
             if (IsUnityDelayedField(node.UnityDrawer, member, property))
             {
                 // Unity's own drawer for [Delayed] draws the field inside its property scope, where Escape writes the values another
@@ -94,6 +102,48 @@ namespace PD.QuetzInspector.Editor.Tree
             ClassifyByType(node, property);
         }
 
+        /// <summary>ValueDropdown draws the member (Decisions.md Q17): a serialized leaf or a [ShowInInspector] member, with a getter named.</summary>
+        public static bool DrawsValueDropdown(QuetzProperty node)
+        {
+            ValueDropdownAttribute dropdown = node.Member?.GetAttribute<ValueDropdownAttribute>();
+            return dropdown != null && !string.IsNullOrEmpty(dropdown.ValuesGetter) && (node.Kind == PropertyKind.Leaf || node.Kind == PropertyKind.Reflected);
+        }
+
+        /// <summary>
+        /// AssetSelector draws the member (Q18), and Odin records its label hidden: a Unity-object leaf or [ShowInInspector] member without a
+        /// ValueDropdown. An interface-typed member keeps its reflected line and its label.
+        /// </summary>
+        public static bool DrawsAssetSelector(QuetzProperty node)
+        {
+            if (node.Member == null || !node.Member.HasAttribute<AssetSelectorAttribute>() || DrawsValueDropdown(node))
+            {
+                return false;
+            }
+
+            switch (node.Kind)
+            {
+                case PropertyKind.Leaf:
+                    return node.SerializedProperty != null && node.SerializedProperty.propertyType == SerializedPropertyType.ObjectReference;
+                case PropertyKind.Reflected:
+                    return node.ValueType != null && typeof(Object).IsAssignableFrom(node.ValueType);
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>The ValueDropdown getter of a member that ValueDropdown draws: a member name or "@expression"; null otherwise.</summary>
+        public static ValueSlot DropdownGetter(QuetzProperty node)
+        {
+            if (!DrawsValueDropdown(node))
+            {
+                return null;
+            }
+
+            string getter = node.Member.GetAttribute<ValueDropdownAttribute>().ValuesGetter;
+            Type owner = node.Member.Member?.DeclaringType ?? node.Tree.RootType;
+            return ValueSlot.Create(getter, SlotKeys.Make(owner, node.Member.Name, "ValueDropdown", "ValuesGetter", getter));
+        }
+
         /// <summary>A number or text field whose only Unity drawer is Unity's built-in one for its [Delayed].</summary>
         private static bool IsUnityDelayedField(UnityDrawerInfo drawer, MemberEntry member, SerializedProperty property)
         {
@@ -115,6 +165,20 @@ namespace PD.QuetzInspector.Editor.Tree
             // The drawer list without Unity's internals creates drawers without their attribute.
             object attribute = drawer.Drawer.attribute;
             return (attribute == null || attribute is DelayedAttribute) && drawer.Drawer.GetType().Assembly == typeof(PropertyDrawer).Assembly;
+        }
+
+        /// <summary>A string whose only Unity drawer is Unity's built-in one for its [TextArea] ([Multiline] keeps Unity's drawer).</summary>
+        private static bool IsUnityTextArea(UnityDrawerInfo drawer, MemberEntry member, SerializedProperty property)
+        {
+            if (member == null || !drawer.HasDrawer || !drawer.IsAttributeBound || drawer.DrawerCount > 1 || property.propertyType != SerializedPropertyType.String ||
+                !member.HasAttribute<TextAreaAttribute>())
+            {
+                return false;
+            }
+
+            // The drawer list without Unity's internals creates drawers without their attribute.
+            object attribute = drawer.Drawer.attribute;
+            return (attribute == null || attribute is TextAreaAttribute) && drawer.Drawer.GetType().Assembly == typeof(PropertyDrawer).Assembly;
         }
 
         private static void ClassifyByType(QuetzProperty node, SerializedProperty property)

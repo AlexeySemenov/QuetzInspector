@@ -20,6 +20,20 @@ What works today:
   - undo, prefab overrides and several targets at once.
 
   Its layout reproduces Odin's golden masters ([`Documentation~/Decisions.md`](Documentation~/Decisions.md#inspector-core)).
+- The attribute drawers, on top of the inspector core:
+  - `@` expressions and `$` member texts in conditions, `LabelText`, `PropertyTooltip`, `InfoBox`, `Title`,
+    `SuffixLabel`, `MinValue` and `MaxValue`, `ValidateInput`, `OnValueChanged` and `ValueDropdown`, compiled once; a
+    text that cannot be evaluated shows an error box above a field that stays editable;
+  - messages and validation: `InfoBox`, `Required`, `ValidateInput`, `MinValue` and `MaxValue`, `AssetsOnly` and
+    `MinMaxSlider`'s range, with Odin's texts, order and heights;
+  - clamping by `MinValue` and `MaxValue` when a value is edited, never while it is drawn;
+  - `MinMaxSlider`, `ValueDropdown`, `AssetSelector`, `PreviewField`, `EnumToggleButtons`, `MultiLineProperty`, Odin's
+    drawing of Unity's `[TextArea]`, `SuffixLabel`, `LabelWidth` and `Title`;
+  - `VerticalGroup`, `BoxGroup`, `ButtonGroup` and `TitleGroup`, with nested group paths such as a row of columns.
+
+  They are matched against Odin's golden masters of the parity fixtures and, outside collections, of three production
+  projects ([`Documentation~/GoldenMaster.md`](Documentation~/GoldenMaster.md)); the departures are listed in
+  [`Documentation~/Decisions.md`](Documentation~/Decisions.md#departures-from-odin).
 - The Odin golden-master dumper, which records what Odin draws, and the Quetz side: a Quetz dump, a tolerant compare
   between the two, and **Inspect All**, which draws every activated object and reports anything drawing must not do
   ([`Documentation~/GoldenMaster.md`](Documentation~/GoldenMaster.md)).
@@ -31,18 +45,11 @@ What works today:
 
 What is not there yet:
 
-- In an activated type, some members are still drawn through Unity for now:
-  - lists, arrays, managed references and `InlineEditor` members are drawn by Unity's property field, with Quetz's
-    visibility and label ([D12](Documentation~/Decisions.md#departures-from-odin));
-  - Unity's `[TextArea]` is drawn by Unity's own drawer.
-- Not drawn yet: messages and validation (`InfoBox`, `Required`, `ValidateInput`), clamping (`MinValue`, `MaxValue`)
-  and the other attribute drawers (`MinMaxSlider`, `ValueDropdown`, `AssetSelector`, `PreviewField`,
-  `EnumToggleButtons`, `SuffixLabel`, `LabelWidth`, `Title` and the rest). `VerticalGroup`, `BoxGroup`, `ButtonGroup`
-  and `TitleGroup` stack their members without chrome.
-- `@` and `$` expressions are not evaluated yet, and each is logged once:
-  - an `@` condition leaves its member visible and enabled;
-  - a `LabelText` that starts with `$` or `@` shows the member's name;
-  - an `@` or `$` `OnValueChanged` action does not run.
+- Phase 4: lists, arrays, managed references and `InlineEditor` members are still drawn by Unity's property field, with
+  Quetz's visibility and label ([D12](Documentation~/Decisions.md#departures-from-odin)). Everything inside them waits
+  for Quetz's own drawers: the attributes on their elements, the validators that apply per element, and a row of group
+  columns inside list elements.
+- Phase 5: the activation report window.
 - Pixel parity with Odin, and the performance budgets.
 - The rest of the migration wizard: the snapshot before the change, the removal of Odin, the before/after reference
   audit and the clean-up of Odin's traces.

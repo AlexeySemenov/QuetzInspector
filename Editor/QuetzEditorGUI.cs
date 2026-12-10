@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PD.QuetzInspector.Editor.Drawing;
 using PD.QuetzInspector.Editor.Popups;
 using UnityEditor;
 using UnityEngine;
@@ -10,6 +11,8 @@ namespace PD.QuetzInspector.Editor
     public static class QuetzEditorGUI
     {
         private const float ToolbarButtonWidth = 22f;
+        private static readonly SkinIcon plusIcon = new SkinIcon("Toolbar Plus");
+        private static readonly GUIContent plusContent = new GUIContent();
 
         /// <summary>Draws a toolbar-style icon button in the current horizontal layout and returns true when clicked.</summary>
         public static bool ToolbarButton(SdfIconType icon, bool ignoreGUIEnabled)
@@ -45,7 +48,9 @@ namespace PD.QuetzInspector.Editor
             switch (icon)
             {
                 case SdfIconType.Plus:
-                    return EditorGUIUtility.TrIconContent("Toolbar Plus");
+                    // The current skin's icon, also after an editor-theme switch (IconContent would keep the first skin's).
+                    plusContent.image = plusIcon.Image;
+                    return plusContent;
                 default:
                     return GUIContent.none;
             }

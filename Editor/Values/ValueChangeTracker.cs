@@ -24,6 +24,7 @@ namespace PD.QuetzInspector.Editor.Values
         private static readonly Dictionary<MemberEntry, OnValueChangedAttribute[]> handlerCache = new Dictionary<MemberEntry, OnValueChangedAttribute[]>();
         private static readonly OnValueChangedAttribute[] noHandlers = new OnValueChangedAttribute[0];
         private static readonly GuardedHash guardedHash = new GuardedHash();
+        private static readonly Dictionary<(MemberEntry, string), ActionSlot> actionSlots = new Dictionary<(MemberEntry, string), ActionSlot>();
 
         private readonly QuetzPropertyTree tree;
         private readonly List<Mark> marks = new List<Mark>();
@@ -202,12 +203,15 @@ namespace PD.QuetzInspector.Editor.Values
         private void Invoke(QuetzProperty node, string action, string undoName, bool fromUndo)
         {
             string owner = node.Member?.Member?.DeclaringType != null ? TypeNames.Format(node.Member.Member.DeclaringType) : TypeNames.Format(tree.RootType);
-            string key = "on-value-changed:" + owner + "." + node.Name + ":" + action;
-            if (string.IsNullOrEmpty(action) || action[0] == '@' || action[0] == '$')
+            // The warnings' own key: a failure of the scheduled run logs its error under the action's key (Decisions.md K3).
+            string key = "on-value-changed:" + owner + "." + node.Name + ":" + action + ":unbound";
+            if (string.IsNullOrEmpty(action) || action[0] == '$')
             {
-                InvokeGuard.LogOnce(key, $"{owner}.{node.Name}: the OnValueChanged action \"{action}\" is an expression; Phase 2 does not run it.");
+                InvokeGuard.LogOnce(key, $"{owner}.{node.Name}: the OnValueChanged action \"{action}\" is not a method name or an @-expression; it does not run.");
                 return;
             }
+
+            ActionSlot expression = action[0] == QuetzExpressionParser.Prefix ? ActionSlotFor(node, action) : null;
 
             Object[] targets = tree.Targets;
             if (!fromUndo)
@@ -226,6 +230,14 @@ namespace PD.QuetzInspector.Editor.Values
                 {
                     if (!PropertyPathWalker.TryGetParent(node, i, out object parent))
                     {
+                        continue;
+                    }
+
+                    if (expression != null)
+                    {
+                        // Per target on its live parent; a struct parent is written back up the chain (A5 order as for a method).
+                        string context = $"{owner}.{node.Name} (OnValueChanged \"{action}\")";
+                        PropertyPathWalker.TryInvokeOnParent(node, i, live => expression.TryInvokeReported(live, context, out _));
                         continue;
                     }
 
@@ -257,6 +269,24 @@ namespace PD.QuetzInspector.Editor.Values
                     }
                 }
             }
+        }
+
+        /// <summary>The slot of an "@" OnValueChanged action, one per (member, text) for the domain.</summary>
+        private static ActionSlot ActionSlotFor(QuetzProperty node, string action)
+        {
+            MemberEntry member = node.Member;
+            if (member == null)
+            {
+                return ActionSlot.Create(action, "slot:?." + node.Name + ":OnValueChanged.Action:" + action);
+            }
+
+            if (!actionSlots.TryGetValue((member, action), out ActionSlot slot))
+            {
+                slot = ActionSlot.Create(action, SlotKeys.Make(member.Member?.DeclaringType, member.Name, "OnValueChanged", "Action", action));
+                actionSlots.Add((member, action), slot);
+            }
+
+            return slot;
         }
 
         /// <summary>The label an undo step of the node is named after: the drawn label, else the member's nicified name.</summary>

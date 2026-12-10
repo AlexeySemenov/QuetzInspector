@@ -44,14 +44,14 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
                     QuetzProperty component = components[i];
                     Rect rect = componentRects[i];
                     componentLabel.text = component.State.Label.text;
-                    if (DrawComponent(rect, component.SerializedProperty, component.ValueType == typeof(int)))
+                    if (DrawComponent(rect, member, component.SerializedProperty, component.ValueType == typeof(int)))
                     {
                         ValueChangeTracker.MarkChanged(member);
                     }
 
                     if (repaint)
                     {
-                        component.State.LastDrawnRect = rect;
+                        component.State.LastDrawnRect = FractionalLayout.Placed(rect);
                         component.State.DrawCount++;
                         component.State.GuiEnabled = GUI.enabled;
                     }
@@ -59,9 +59,10 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
             }
         }
 
-        /// <summary>One component field; true when it wrote a different value.</summary>
-        private static bool DrawComponent(Rect rect, SerializedProperty property, bool isInt)
+        /// <summary>One component field; true when it wrote a different value. MinValue/MaxValue clamp the edited component only (D1).</summary>
+        private static bool DrawComponent(Rect rect, QuetzProperty member, SerializedProperty property, bool isInt)
         {
+            ClampRule clamp = member.Clamp;
             bool mixed = property.hasMultipleDifferentValues;
             using (PropertyScope scope = new PropertyScope(rect, componentLabel, property))
             using (new MixedValueScope(mixed))
@@ -70,7 +71,17 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
                 if (isInt)
                 {
                     int value = EditorGUI.IntField(rect, scope.Label, property.intValue);
-                    if (EditorGUI.EndChangeCheck() && (mixed || value != property.intValue))
+                    if (!EditorGUI.EndChangeCheck())
+                    {
+                        return false;
+                    }
+
+                    if (clamp != null)
+                    {
+                        value = clamp.ClampInt(member, value);
+                    }
+
+                    if (mixed || value != property.intValue)
                     {
                         property.intValue = value;
                         return true;
@@ -80,7 +91,17 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
                 }
 
                 float number = EditorGUI.FloatField(rect, scope.Label, property.floatValue);
-                if (EditorGUI.EndChangeCheck() && (mixed || !number.Equals(property.floatValue)))
+                if (!EditorGUI.EndChangeCheck())
+                {
+                    return false;
+                }
+
+                if (clamp != null)
+                {
+                    number = clamp.ClampFloat(member, number);
+                }
+
+                if (mixed || !number.Equals(property.floatValue))
                 {
                     property.floatValue = number;
                     return true;

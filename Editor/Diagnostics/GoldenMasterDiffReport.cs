@@ -58,10 +58,12 @@ namespace PD.QuetzInspector.Editor.Diagnostics
     internal sealed class GoldenMasterDiffReport
     {
         private const int DifferencesPerType = 20;
+        private const int MessageMismatchesListed = 20;
 
         public string OdinPath;
         public string QuetzPath;
         public string Scope;
+        public int Phase;
         public bool ModelOnlyMode;
         public string Verdict;
         public readonly List<string> Failures = new List<string>();
@@ -89,6 +91,9 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         public readonly List<GoldenMasterAllowRule> StaleRules = new List<GoldenMasterAllowRule>();
         public readonly List<GoldenMasterAllowRule> AllowRules = new List<GoldenMasterAllowRule>();
         public readonly List<GoldenMasterEntryResult> Entries = new List<GoldenMasterEntryResult>();
+
+        /// <summary>The message oracle's result; null when the compare ran without one.</summary>
+        public GoldenMasterMessageResult Messages;
 
         public static void Count(IDictionary<string, int> counts, string name)
         {
@@ -124,7 +129,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         public string Summary()
         {
             StringBuilder text = new StringBuilder();
-            text.Append($"Golden-master compare ({Scope}{(ModelOnlyMode ? ", model only" : string.Empty)}): {Verdict}\n");
+            text.Append($"Golden-master compare ({Scope}, phase {Number(Phase)}{(ModelOnlyMode ? ", model only" : string.Empty)}): {Verdict}\n");
             text.Append($"  entries: odin {Number(OdinEntryCount)}, quetz {Number(QuetzEntryCount)}, missing {Number(MissingEntries.Count)}, " +
                 $"extra {Number(ExtraEntries.Count)}; gate entries {Number(GateEntries)}\n");
             text.Append($"  statuses: {Join(Statuses)}; quetz dirtied {Number(QuetzDirtied)}; odin dirtied (reported) {Number(OdinDirtied.Count)}\n");
@@ -133,6 +138,12 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             text.Append($"  built-in rules: {Join(RuleCounts)}\n");
             text.Append($"  census failed {Number(CensusFailed.Count)}, reported {Number(CensusReported.Count)}, allowed {Number(CensusAllowed.Count)}; " +
                 $"context menus failed {Number(MenuFailures.Count)}\n");
+            if (Messages != null)
+            {
+                text.Append($"  messages: covered entries {Number(Messages.CoveredEntries)}, records with messages {Number(Messages.RecordsWithMessages)}, " +
+                    $"rows {Number(Messages.Rows)}, mismatches {Number(Messages.Mismatches.Count)}, stale rows {Number(Messages.StaleRows.Count)}\n");
+            }
+
             foreach (string failure in Failures)
             {
                 text.Append("  FAILURE ").Append(failure).Append('\n');
@@ -148,6 +159,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             json.Property("odin", OdinPath);
             json.Property("quetz", QuetzPath);
             json.Property("scope", Scope);
+            json.Property("phase", Phase);
             json.Property("modelOnlyMode", ModelOnlyMode);
             json.Property("verdict", Verdict);
             json.Property("failures", Failures);
@@ -179,6 +191,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             json.Property("allowed", CensusAllowed);
             json.EndObject();
             json.Property("contextMenus", MenuFailures);
+            WriteMessages(json);
             json.Name("expectations");
             json.BeginArray();
             foreach (string[] expectation in Expectations)
@@ -257,7 +270,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         private string ToMarkdown()
         {
             StringBuilder text = new StringBuilder();
-            text.Append($"# Golden-master compare ({Scope}): {Verdict}\n\n");
+            text.Append($"# Golden-master compare ({Scope}, phase {Number(Phase)}): {Verdict}\n\n");
             text.Append($"- odin `{OdinPath}`\n- quetz `{QuetzPath}`\n");
             if (ModelOnlyMode)
             {
@@ -293,6 +306,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             AppendList(text, "Census reported", CensusReported);
             AppendList(text, "Census allowed", CensusAllowed);
             AppendList(text, "Context menus failed", MenuFailures);
+            AppendMessages(text);
             List<string> rules = new List<string>();
             foreach (GoldenMasterAllowRule rule in AllowRules)
             {
@@ -368,6 +382,70 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                     text.Append("- first absolute y difference: ").Append(first.FirstAbsoluteY).Append('\n');
                 }
             }
+        }
+
+        private void AppendMessages(StringBuilder text)
+        {
+            text.Append("\n## Messages\n\n");
+            if (Messages == null)
+            {
+                text.Append("Not checked (no oracle).\n");
+                return;
+            }
+
+            text.Append($"- covered entries {Number(Messages.CoveredEntries)}, records with messages {Number(Messages.RecordsWithMessages)}, rows " +
+                $"{Number(Messages.Rows)}, mismatches {Number(Messages.Mismatches.Count)}, stale rows {Number(Messages.StaleRows.Count)}\n");
+            for (int i = 0; i < Messages.Mismatches.Count && i < MessageMismatchesListed; i++)
+            {
+                GoldenMasterMessageMismatch mismatch = Messages.Mismatches[i];
+                text.Append($"- mismatch `{mismatch.Entry}` {mismatch.Pass} `{mismatch.Path}`: expected {mismatch.Expected}, got {mismatch.Actual}\n");
+            }
+
+            foreach (GoldenMasterMessageRow row in Messages.StaleRows)
+            {
+                text.Append($"- stale row: line {Number(row.Line)} `{row.Entry}` {row.Pass} `{row.Path}` {Number(row.Ordinal)}\n");
+            }
+        }
+
+        private void WriteMessages(GoldenMasterJsonWriter json)
+        {
+            json.Name("messages");
+            if (Messages == null)
+            {
+                json.Null();
+                return;
+            }
+
+            json.BeginObject();
+            json.Property("coveredEntries", Messages.CoveredEntries);
+            json.Property("recordsWithMessages", Messages.RecordsWithMessages);
+            json.Property("rows", Messages.Rows);
+            json.Property("mismatchCount", Messages.Mismatches.Count);
+            json.Name("mismatches");
+            json.BeginArray();
+            foreach (GoldenMasterMessageMismatch mismatch in Messages.Mismatches)
+            {
+                json.Value(new[] { mismatch.Entry, mismatch.Pass, mismatch.Path, mismatch.Expected, mismatch.Actual });
+            }
+
+            json.EndArray();
+            json.Name("mismatchKeys");
+            json.BeginArray();
+            foreach (GoldenMasterMessageMismatch mismatch in Messages.Mismatches)
+            {
+                json.Value(new[] { mismatch.Entry, mismatch.Pass, mismatch.Path });
+            }
+
+            json.EndArray();
+            json.Name("staleRows");
+            json.BeginArray();
+            foreach (GoldenMasterMessageRow row in Messages.StaleRows)
+            {
+                json.Value(new[] { Number(row.Line), row.Entry, row.Pass, row.Path, Number(row.Ordinal) });
+            }
+
+            json.EndArray();
+            json.EndObject();
         }
 
         private static void AppendList(StringBuilder text, string title, List<string> items)

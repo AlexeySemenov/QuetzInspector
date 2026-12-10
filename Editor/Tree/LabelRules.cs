@@ -1,6 +1,7 @@
 using System;
 using System.Reflection;
 using PD.QuetzInspector.Editor.Resolvers;
+using PD.QuetzInspector.Editor.State;
 using PD.QuetzInspector.Editor.Utilities;
 using UnityEditor;
 using UnityEngine;
@@ -52,18 +53,11 @@ namespace PD.QuetzInspector.Editor.Tree
                     }
                 }
 
+                // A "$" or "@" LabelText keeps the member's name until the node's LabelSlot has been evaluated on Layout.
                 LabelTextAttribute labelText = member.GetAttribute<LabelTextAttribute>();
-                if (labelText != null && labelText.Text != null)
+                if (labelText != null && labelText.Text != null && !IsResolved(labelText.Text))
                 {
-                    if (labelText.Text.Length > 0 && (labelText.Text[0] == '$' || labelText.Text[0] == '@'))
-                    {
-                        InvokeGuard.LogOnce("label:" + OwnerName(member) + "." + member.Name,
-                            $"{OwnerName(member)}.{member.Name}: LabelText(\"{labelText.Text}\") needs Phase 3's resolver; the member's name is shown.");
-                    }
-                    else
-                    {
-                        text = labelText.Text;
-                    }
+                    text = labelText.Text;
                 }
 
                 hidden = member.HasAttribute<HideLabelAttribute>();
@@ -75,21 +69,51 @@ namespace PD.QuetzInspector.Editor.Tree
             label.image = null;
         }
 
+        /// <summary>
+        /// The slots of a "$member" or "@expression" LabelText and PropertyTooltip, evaluated on the first target's parent on Layout
+        /// (PropertyState); a literal text needs none.
+        /// </summary>
+        public static void CreateSlots(QuetzProperty node)
+        {
+            MemberEntry member = node.Member;
+            if (member == null || member.Member == null)
+            {
+                return;
+            }
+
+            LabelTextAttribute labelText = member.GetAttribute<LabelTextAttribute>();
+            if (labelText != null && IsResolved(labelText.Text))
+            {
+                node.LabelSlot = StringSlot.Create(labelText.Text, SlotKeys.Make(member.Member.DeclaringType, member.Name, "LabelText", "Text", labelText.Text));
+            }
+
+            PropertyTooltipAttribute tooltip = member.GetAttribute<PropertyTooltipAttribute>();
+            if (tooltip != null && IsResolved(tooltip.Tooltip))
+            {
+                node.TooltipSlot = StringSlot.Create(tooltip.Tooltip, SlotKeys.Make(member.Member.DeclaringType, member.Name, "PropertyTooltip", "Tooltip", tooltip.Tooltip));
+            }
+
+            node.Texts = AttributeTexts.For(member);
+            SuffixLabelAttribute suffix = member.GetAttribute<SuffixLabelAttribute>();
+            node.HasSuffix = suffix != null && !suffix.Overlay;
+        }
+
+        /// <summary>A text resolved at edit time: "$member" or "@expression".</summary>
+        public static bool IsResolved(string text)
+        {
+            return !string.IsNullOrEmpty(text) && (text[0] == '$' || text[0] == '@');
+        }
+
         private static string Tooltip(MemberEntry member)
         {
             PropertyTooltipAttribute quetzTooltip = member.GetAttribute<PropertyTooltipAttribute>();
-            if (quetzTooltip != null && !string.IsNullOrEmpty(quetzTooltip.Tooltip) && quetzTooltip.Tooltip[0] != '$' && quetzTooltip.Tooltip[0] != '@')
+            if (quetzTooltip != null && !string.IsNullOrEmpty(quetzTooltip.Tooltip) && !IsResolved(quetzTooltip.Tooltip))
             {
                 return quetzTooltip.Tooltip;
             }
 
             TooltipAttribute unityTooltip = member.GetAttribute<TooltipAttribute>();
             return unityTooltip != null ? unityTooltip.tooltip ?? string.Empty : string.Empty;
-        }
-
-        private static string OwnerName(MemberEntry member)
-        {
-            return member.Member != null ? TypeNames.Format(member.Member.DeclaringType) : "?";
         }
     }
 }

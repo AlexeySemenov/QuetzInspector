@@ -51,6 +51,12 @@ namespace PD.QuetzParityFixtures
         public PickerHost pickerHost = new PickerHost();
         [OnValueChanged(nameof(OnWatchedChanged))] public int watched;
         [DelayedProperty, OnValueChanged(nameof(OnWatchedChanged))] public string delayedName;
+        [Min(0f)] [SuffixLabel("s")] public float minSuffix = 1f;
+        [SuffixLabel("m")] public float plainSuffix;
+        [Title("Component Title")] public int titled;
+        [BoxGroup("Component Box")] public int boxed;
+        [TitleGroup("Component Titled")] public int titleGrouped;
+        [InfoBox("Component message.")] public int informed;
 
         [ShowInInspector]
         public int Doubled

@@ -36,7 +36,7 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
                 case SerializedPropertyType.LayerMask:
                     return LayerMaskControl.Draw(row, node, property, label);
                 case SerializedPropertyType.Enum:
-                    return EnumControls.Draw(row, node.ValueType, property, label);
+                    return EnumControls.Draw(row, node, node.ValueType, property, label);
                 case SerializedPropertyType.ObjectReference:
                     return DrawObject(row, node, property, label);
                 case SerializedPropertyType.AnimationCurve:
@@ -128,6 +128,11 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
                     return false;
                 }
 
+                if (node.Clamp != null)
+                {
+                    value = node.Clamp.ClampWhole(node, value);
+                }
+
                 if (type == typeof(uint))
                 {
                     value = Math.Max(0L, Math.Min(uint.MaxValue, value));
@@ -155,6 +160,12 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
             }
 
             picked = ClampToType(type, picked);
+            if (node.Clamp != null)
+            {
+                // D1: the edit is clamped every time it is written, before the unchanged test.
+                picked = ClampToType(type, node.Clamp.ClampInt(node, picked));
+            }
+
             if (picked == current && !mixed)
             {
                 return false;
@@ -223,7 +234,17 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
                 double stored = property.doubleValue;
                 EditorGUI.BeginChangeCheck();
                 double value = delayed ? EditorGUI.DelayedDoubleField(row, label, stored) : EditorGUI.DoubleField(row, label, stored);
-                if (!EditorGUI.EndChangeCheck() || value.Equals(stored) && !mixed)
+                if (!EditorGUI.EndChangeCheck())
+                {
+                    return false;
+                }
+
+                if (node.Clamp != null)
+                {
+                    value = node.Clamp.Clamp(node, value);
+                }
+
+                if (value.Equals(stored) && !mixed)
                 {
                     return false;
                 }
@@ -235,7 +256,17 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
             float current = property.floatValue;
             EditorGUI.BeginChangeCheck();
             float picked = delayed ? EditorGUI.DelayedFloatField(row, label, current) : EditorGUI.FloatField(row, label, current);
-            if (!EditorGUI.EndChangeCheck() || picked.Equals(current) && !mixed)
+            if (!EditorGUI.EndChangeCheck())
+            {
+                return false;
+            }
+
+            if (node.Clamp != null)
+            {
+                picked = node.Clamp.ClampFloat(node, picked);
+            }
+
+            if (picked.Equals(current) && !mixed)
             {
                 return false;
             }
@@ -289,15 +320,40 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
             return true;
         }
 
-        /// <summary>A2: Unity's object field and selector for the declared type; scene objects follow Unity's rule for the target.</summary>
+        /// <summary>
+        /// A2: Unity's object field and selector for the declared type; scene objects follow Unity's rule for the target. AssetsOnly: the field
+        /// accepts no scene object, inside the same property scope.
+        /// </summary>
         private static bool DrawObject(Rect row, QuetzProperty node, SerializedProperty property, GUIContent label)
         {
             Type declared = node.ValueType != null && typeof(Object).IsAssignableFrom(node.ValueType) ? node.ValueType : typeof(Object);
             Object before = property.objectReferenceValue;
             bool mixed = property.hasMultipleDifferentValues;
+            if (node.Member != null && node.Member.HasAttribute<AssetsOnlyAttribute>())
+            {
+                return DrawAssetOnly(row, property, declared, label, before, mixed);
+            }
+
             EditorGUI.BeginChangeCheck();
             EditorGUI.ObjectField(row, property, declared, label);
             return EditorGUI.EndChangeCheck() && (mixed || property.objectReferenceValue != before);
+        }
+
+        private static bool DrawAssetOnly(Rect row, SerializedProperty property, Type declared, GUIContent label, Object before, bool mixed)
+        {
+            using (PropertyScope scope = new PropertyScope(row, label, property))
+            using (new MixedValueScope(mixed))
+            {
+                EditorGUI.BeginChangeCheck();
+                Object picked = EditorGUI.ObjectField(row, scope.Label, before, declared, false);
+                if (!EditorGUI.EndChangeCheck() || picked == before && !mixed)
+                {
+                    return false;
+                }
+
+                property.objectReferenceValue = picked;
+                return true;
+            }
         }
 
         private static bool DrawCurve(Rect row, SerializedProperty property, GUIContent label)

@@ -8,8 +8,9 @@ namespace PD.QuetzInspector.Editor.Tree
 {
     /// <summary>
     /// Reaches the live objects behind a node, per target: the chain of FieldInfos from the root object to the node's owner, group nodes
-    /// skipped. A struct step reads a boxed copy, and a write into a struct writes it back up the chain. boxedValue is never used to
-    /// reach a live object: it returns a copy. The chain is cached on the node.
+    /// skipped. Reads go through readers compiled once per chain and member (CompiledAccessors), so Layout runs no reflection; a struct step
+    /// reads a boxed copy. The write path walks the FieldInfos, and a write into a struct writes it back up the chain. boxedValue is never
+    /// used to reach a live object: it returns a copy. The chain and its reader are cached on the node.
     /// </summary>
     internal static class PropertyPathWalker
     {
@@ -19,25 +20,20 @@ namespace PD.QuetzInspector.Editor.Tree
         public static bool TryGetParent(QuetzProperty node, int targetIndex, out object parent)
         {
             parent = null;
-            FieldInfo[] chain = GetChain(node);
+            ExpressionReader<object> reader = GetParentReader(node);
             UnityEngine.Object[] targets = node.Tree.Targets;
-            if (chain == null || targetIndex < 0 || targetIndex >= targets.Length || targets[targetIndex] == null)
+            if (reader == null || targetIndex < 0 || targetIndex >= targets.Length || targets[targetIndex] == null)
             {
                 return false;
             }
 
-            object current = targets[targetIndex];
-            foreach (FieldInfo field in chain)
-            {
-                current = field.GetValue(current);
-                if (current == null)
-                {
-                    return false;
-                }
-            }
+            return reader(targets[targetIndex], out parent);
+        }
 
-            parent = current;
-            return true;
+        /// <summary>The fields from a target to the node's parent (group nodes skipped); null when one step is not a field.</summary>
+        public static FieldInfo[] ParentFields(QuetzProperty node)
+        {
+            return GetChain(node);
         }
 
         public static bool TryGetValue(QuetzProperty node, int targetIndex, out object value)
@@ -58,8 +54,7 @@ namespace PD.QuetzInspector.Editor.Tree
                     return false;
                 }
 
-                value = field.GetValue(field.IsStatic ? null : parent);
-                return true;
+                return node.Member.ValueReader(field.IsStatic ? null : parent, out value);
             }
 
             if (member is PropertyInfo property)
@@ -71,7 +66,7 @@ namespace PD.QuetzInspector.Editor.Tree
                 }
 
                 MemberEntry entry = node.Member;
-                if (!guardedGetter.TryRead(property, getter.IsStatic ? null : parent, entry.GetterKey, out object read))
+                if (!guardedGetter.TryRead(entry.ValueReader, getter.IsStatic ? null : parent, entry.GetterKey, out object read))
                 {
                     fault = entry.GetterFault;
                     return false;
@@ -204,6 +199,19 @@ namespace PD.QuetzInspector.Editor.Tree
             return current;
         }
 
+        private static ExpressionReader<object> GetParentReader(QuetzProperty node)
+        {
+            if (node.ParentReaderResolved)
+            {
+                return node.ParentReader;
+            }
+
+            node.ParentReaderResolved = true;
+            FieldInfo[] chain = GetChain(node);
+            node.ParentReader = chain == null ? null : CompiledAccessors.ParentChain(chain);
+            return node.ParentReader;
+        }
+
         private static FieldInfo[] GetChain(QuetzProperty node)
         {
             if (node.ParentChainResolved)
@@ -230,13 +238,13 @@ namespace PD.QuetzInspector.Editor.Tree
         }
 
         /// <summary>
-        /// A property getter inside InvokeGuard through a delegate made once, so reading a [ShowInInspector] property on Layout allocates no
-        /// closure. The operands are taken into locals before project code runs, so a reentrant read cannot change them.
+        /// A compiled property getter inside InvokeGuard through a delegate made once, so reading a [ShowInInspector] property on Layout
+        /// allocates no closure. The operands are taken into locals before project code runs, so a reentrant read cannot change them.
         /// </summary>
         private sealed class GuardedGetter
         {
             private readonly Func<object> call;
-            private PropertyInfo property;
+            private ExpressionReader<object> reader;
             private object owner;
 
             public GuardedGetter()
@@ -244,21 +252,22 @@ namespace PD.QuetzInspector.Editor.Tree
                 call = Call;
             }
 
-            public bool TryRead(PropertyInfo getterProperty, object instance, string key, out object value)
+            public bool TryRead(ExpressionReader<object> getter, object instance, string key, out object value)
             {
-                property = getterProperty;
+                reader = getter;
                 owner = instance;
                 bool succeeded = InvokeGuard.TryGet(call, key, out value);
-                property = null;
+                reader = null;
                 owner = null;
                 return succeeded;
             }
 
             private object Call()
             {
-                PropertyInfo read = property;
+                ExpressionReader<object> read = reader;
                 object instance = owner;
-                return read.GetValue(instance, null);
+                read(instance, out object value);
+                return value;
             }
         }
 

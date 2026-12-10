@@ -93,6 +93,12 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
         /// <summary>GUI.enabled while the property drew (Quetz only; the Odin bridge leaves it false).</summary>
         public bool guiEnabled;
+
+        /// <summary>
+        /// The node's messages in drawn order as "kind|Severity|text", kind info, validation or fault (Quetz only; the Odin bridge writes an
+        /// empty array). The compare ignores it; the message oracle checks it.
+        /// </summary>
+        public string[] messages;
     }
 
     [Serializable]

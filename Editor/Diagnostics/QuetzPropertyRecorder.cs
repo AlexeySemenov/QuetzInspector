@@ -128,13 +128,16 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             bool isGroup = node.Kind == PropertyKind.Group;
             bool isMethod = node.Kind == PropertyKind.Method;
             Rect rect = state.LastDrawnRect;
+
+            // AssetSelector: Odin records the label hidden while it draws it (Decisions.md Q18).
+            bool labelHidden = state.LabelHidden || node.RecordsLabelHidden;
             GoldenMasterProperty record = new GoldenMasterProperty
             {
                 path = node.Path,
                 unityPath = node.UnityPath ?? string.Empty,
                 kind = node.RecordKind,
-                label = state.LabelHidden ? string.Empty : state.Label.text,
-                labelHidden = state.LabelHidden,
+                label = labelHidden ? string.Empty : state.Label.text,
+                labelHidden = labelHidden,
                 labelSource = isGroup || isMethod || !state.Visible ? GoldenMasterKinds.LabelCached : GoldenMasterKinds.LabelDrawn,
                 visible = state.Visible,
                 enabled = state.OwnEnabled,
@@ -148,7 +151,8 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 y = GoldenMasterFormat.Round(rect.y),
                 width = GoldenMasterFormat.Round(rect.width),
                 height = GoldenMasterFormat.Round(rect.height),
-                guiEnabled = state.GuiEnabled
+                guiEnabled = state.GuiEnabled,
+                messages = state.Visible ? state.Messages.RecordTexts() : Array.Empty<string>()
             };
 
             QuetzProperty group = isGroup ? node : node.Parent != null && node.Parent.Kind == PropertyKind.Group ? node.Parent : null;

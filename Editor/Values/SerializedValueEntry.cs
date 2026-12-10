@@ -120,6 +120,10 @@ namespace PD.QuetzInspector.Editor.Values
             object boxed = value;
             switch (property.propertyType)
             {
+                case SerializedPropertyType.Integer when boxed is ulong unsigned:
+                    // Convert.ToInt64 throws above long.MaxValue; ulongValue holds every ulong.
+                    property.ulongValue = unsigned;
+                    return true;
                 case SerializedPropertyType.Integer when boxed is IConvertible:
                     property.longValue = Convert.ToInt64(boxed, System.Globalization.CultureInfo.InvariantCulture);
                     return true;

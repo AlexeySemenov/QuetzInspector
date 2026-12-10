@@ -56,7 +56,8 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             "Header", "Space", "Range", "Min", "TextArea", "Multiline", "Tooltip", "ColorUsage", "GradientUsage", "Delayed", "InspectorName"
         };
 
-        // Attributes whose drawing is Phase 3: a geometry difference at or below one switches the rest of the pass to the model only.
+        // Phase 2 compatibility (-gmPhase 2): attributes whose drawing arrived in Phase 3. A geometry difference at or below one switches the
+        // rest of the pass to the model only.
         private static readonly HashSet<string> PhaseThreeDrawn = new HashSet<string>
         {
             "InfoBox", "Required", "ValidateInput", "MinValue", "MaxValue", "MinMaxSlider", "AssetsOnly", "Title", "TitleGroup", "BoxGroup",
@@ -206,10 +207,18 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             return Math.Round(value, 2, MidpointRounding.ToEven);
         }
 
-        /// <summary>Records with an ancestor (not themselves) whose Phase 3 drawer replaces its children.</summary>
-        public static HashSet<int> PhaseThreeSubtreeOf(List<GoldenMasterProperty> records, int[] parents)
+        /// <summary>
+        /// Records with an ancestor (not themselves) whose Phase 3 drawer replaces its children; empty from phase 3 on, when every drawer is
+        /// Quetz's and no subtree is exempt from missing or extra.
+        /// </summary>
+        public static HashSet<int> PhaseThreeSubtreeOf(List<GoldenMasterProperty> records, int[] parents, int phase)
         {
             HashSet<int> excluded = new HashSet<int>();
+            if (phase >= 3)
+            {
+                return excluded;
+            }
+
             for (int i = 0; i < records.Count; i++)
             {
                 for (int parent = parents[i]; parent >= 0; parent = parents[parent])
@@ -244,9 +253,17 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             return inside;
         }
 
-        /// <summary>True when the record or an ancestor carries a Phase 3 drawn attribute or is a group of a Phase 3 kind.</summary>
-        public static bool IsPhaseThree(List<GoldenMasterProperty> records, int[] parents, int index)
+        /// <summary>
+        /// True when the record or an ancestor carries a Phase 3 drawn attribute or is a group of a Phase 3 kind; always false from phase 3
+        /// on, when no attribute stops the geometry comparison.
+        /// </summary>
+        public static bool IsPhaseThree(List<GoldenMasterProperty> records, int[] parents, int index, int phase)
         {
+            if (phase >= 3)
+            {
+                return false;
+            }
+
             for (int current = index; current >= 0; current = parents[current])
             {
                 GoldenMasterProperty record = records[current];

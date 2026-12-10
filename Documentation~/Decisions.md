@@ -5,7 +5,8 @@ running editor with Odin installed, never taken from Odin's code. An answer says
 what Quetz does about it.
 
 Reference environment: Unity 6000.3.20f1, Odin Inspector 3.3.1.13 without Odin Validator, Windows, dark skin, inspector
-450 px wide. The Unity 2022.3 lane is still to be observed; an answer that depends on the Unity version says so.
+450 px wide. The Unity 2022.3 lane is observed only through golden-master dumps; an answer that depends on the Unity
+version says so.
 
 Status: **open** (not observed yet), **answered**, **partial** (answered except for the part a person has to check, listed
 under [Checks left for a person](#checks-left-for-a-person)), **deferred** (with the reason and the default Quetz follows
@@ -33,6 +34,11 @@ Observed on 2026-12-08 in one editor.
   wording.
 - **Persisted expansion state.** Odin remembers expansion state per type and member path (Q31). A list or foldout that
   is open on the first draw may therefore be open because an earlier run expanded it, not by default.
+- **Attribute drawers (2026-12-10).** Later answers come from Odin's golden-master dumps of collection-free parity
+  fixtures (`QuetzAttributeFixture`, `QuetzGroupFixture`, `QuetzEdgeFixture`, `QuetzHealedReferenceFixture` and
+  additions to the component fixture) on both Unity versions, and from Odin's gallery pictures of them
+  ([Baseline.md](Baseline.md)), read for message texts, numbers and closed picker texts. Paragraphs marked with that
+  date are observed this way.
 
 ## Questions
 
@@ -147,11 +153,22 @@ API.
   `MinValue` message, as Odin does.
 - These rules are departure [D1](#departures-from-odin).
 
+**Observed on 2026-12-10.**
+
+- **Declaration order does not decide.** Crossed coupled bounds declared with `MaxValue` before `MinValue` show the
+  `MinValue` message too when both fail, on both Unity versions.
+- **A float is compared with the bound as a double.** A float member holding `0.01f` under `MinValue(0.01)` shows
+  `Value must be ≥ 0.01, but is 0.01.`, and so do `0.3f` under `MaxValue(0.3)` and `0.1f` under `MaxValue(0.1)`, also
+  per vector component: the float's double value lies on the wrong side of the bound. A float at `0.02f` and a double at
+  0.01 show nothing.
+- **Method.** The parity fixtures' dumps, and Odin's gallery picture of a probe asset with those members.
+- **Quetz.** The same comparison and texts. The clamp stores `(float)bound`, so a float clamped to such a bound keeps
+  Odin's message ([K21](#k21)).
+
 **Left.**
 
-- Whether declaration order decides which bound wins: the fixture only declares `MinValue` before `MaxValue`.
 - Behaviour with Odin Validator installed.
-- The Unity 2022.3 lane.
+- Clamping while editing on the Unity 2022.3 lane; the 2022.3 dumps confirm the texts only.
 
 ### Q03
 
@@ -168,7 +185,19 @@ API.
   - Dragging moves one thumb inside the limits and leaves the other value alone. A click left of the centre moves the
     min thumb; a click right of it moves the max thumb.
 - **Method.** Typing and slider drags in the probe; drawing checked in the Inspector window too.
-- **Quetz.** The same.
+- **Quetz.** The same, with Unity's slider: dragging the bar between the thumbs moves both, departure
+  [D15](#departures-from-odin).
+  - A drag writes only the thumbs that moved by more than float rounding. Unity recomputes the max as
+    min + (max − min) on every drag step ([Spikes.md, I9](Spikes.md#editor-facts-the-attribute-drawers-rest-on)), so a
+    min-thumb drag never writes the max, and a min thumb pushed onto the max stops there.
+  - A thumb's rounding floor is 4 float epsilons of the largest finite magnitude among its own value and the limits; the
+    max's also counts the min, because Unity computes it from the min. A thumb that comes back infinite or NaN is not
+    written, and one that comes back finite from an infinite or NaN value is. With an infinite max, a min-thumb drag
+    writes the min only and a max-thumb drag writes the limit Unity returns.
+  - With several targets, a moved thumb or a typed field is written to every target, and each target keeps its other
+    component, on serialized and `[ShowInInspector]` members alike. A `Vector2Int` thumb is written when its rounded
+    value changes.
+  - The min and max fields are 40 px wide with 3 px gaps; Odin's look about 39 px wide (a person check).
 - **Left.** Typing a min above the max was not examined.
 
 ### Q04
@@ -185,7 +214,8 @@ API.
   For a bool member the optional compare value is ignored: `ShowIf(nameof(flag), false)` shows the member when `flag`
   is true. With several targets the first target decides ([Q34](#q34)).
 - **Method.** Condition values set through the tree on an in-memory copy; visibility read after the next repaint.
-- **Quetz.** The same; this matches the plan.
+- **Quetz.** The same; this matches the plan. The rules are compiled into each condition, and a string member or call
+  is read once ([K18](#k18)).
 - **Left.**
   - Int, float, struct and collection condition members.
   - Compare values on enum, string and object conditions.
@@ -238,15 +268,28 @@ API.
 - One exception: on a field with both a Unity decorator and a Unity attribute drawer, Unity draws the decorator inside
   its own row, so Quetz's messages end up above that `Header`, accepted departure A6.
 
+**Observed on 2026-12-10.**
+
+- **Order across kinds.** Validators follow declaration order whatever their kind: a `MinValue` declared before a
+  `ValidateInput` shows its box first. `InfoBox`es still come before every validator.
+- **Wrapping.** A long text wraps at the box's text width and the box grows with it: a two-line `InfoBox` at the full
+  428 px width is 30 or 31 px, depending on where its block starts ([L11](#l11)); two validation lines are 36 px; an
+  `InfoBox` of eleven lines in a 104.75 px column is 139 px.
+- **A `Header`, a `Range` and an `InfoBox` on one field** form a 74 px block: the `Header`'s 28, the box's 26 and 2,
+  then the 18 px row. The dump does not show whether the box sits below the `Header`.
+- **Numbers.** A bound prints as its double in 15 significant digits: `MinValue(0.01f)` reads
+  `Value must be ≥ 0.00999999977648258, but is 0.`, and `float.Epsilon` reads `1.40129846432482E-45`. A value prints as
+  its own type prints it: a float 0.3 under `MinValue(1)` reads `but is 0.3.`
+- **`AssetsOnly`** on a null reference shows nothing.
+- **2022.3.** The same texts and order, and the same one-line heights.
+- **Quetz.** The same ([K19](#k19)). Box heights are measured from the text ([K20](#k20)).
+
 **Left.**
 
 - Light-skin colours.
-- How long messages wrap.
-- Message order when `MinValue` is declared before `ValidateInput`.
-- A field with a `Header`, a Unity attribute drawer such as `Range`, and a message. Only a drawer bound to a type was
-  observed.
+- Where the box sits against the `Header` of a field drawn by a Unity attribute drawer: Quetz draws it above (A6).
 - Measurements in the Inspector window rather than the probe.
-- The Unity 2022.3 lane.
+- Messages of more than two lines on the Unity 2022.3 lane.
 
 ### Q06
 
@@ -258,12 +301,19 @@ API.
   - With several targets, the condition runs only for the first target in selection order, and the other targets'
     methods are never called. The message depends on the selection order, and the field shows the mixed-value dash
     either way.
+- **Observed on 2026-12-10.**
+  - `Required` and `MinValue` are also checked on the first target only: a pair whose second target fails shows no
+    message, on both Unity versions.
+  - Odin binds all four validator signatures: `bool M(T)`, `bool M(T, ref string)`,
+    `bool M(T, ref string, ref InfoMessageType)` and `bool M(T, ref string, ref InfoMessageType?)`. A validator that
+    passes through any of them shows no box.
 - **Method.** Typing on one target; two-target trees in both orders, with each validator call recorded.
 - **Quetz.**
-  - Bind the first parameter by position.
+  - Bind the first parameter by position, and the four signatures ([K19](#k19)).
   - Validate every target and show the message of the first target that fails, departure
     [D5](#departures-from-odin).
-- **Left.** `Required` and `MinValue` with disagreeing targets.
+  - Validators run on every Layout and keep no result.
+- **Left.** Nothing for Quetz.
 
 ### Q07
 
@@ -510,8 +560,15 @@ and of an unrelated object, with every handler call recorded.
     - It shows the same text without an icon for objects; a null object reads `null`.
     - A null `Type` reads `Null` with the script icon.
     - With several targets it reads `—`, and the popup highlights the last target's value.
+- **Observed on 2026-12-10.** The fixtures' gallery shows `Null` for a null object as well, on an object dropdown and
+  on a `Sprite`, not `null`. Odin records no child records and the member's label for every `ValueDropdown` row.
 - **Method.** Popups opened, captured and closed inside one call, with item counts from 1 to 40.
-- **Quetz.** The same.
+- **Quetz.** The same, with `Null` for any null value ([K23](#k23)).
+  - The closed field reads the matching item's text, `Null` for a null value (with the script icon on a `Type`
+    member; a destroyed object reads the same), the value's own text when the list does not hold it, and `—` when the
+    targets differ.
+  - The getter runs when the popup opens, and on Layout only when the value, the mixed state or the tree changed.
+  - A pick is written only when it fits the member ([K23](#k23)).
 - **Left.** The popup's final height after Odin's auto-sizing.
 
 ### Q18
@@ -528,8 +585,16 @@ and of an unrelated object, with every handler call recorded.
     materials included) nested under their main asset. Folders have no icon; most leaves show a thumbnail.
   - **On an interface-typed field,** the dropdown arrow on the right opens the polymorphic type selector instead. That
     selector has search, `None` and `Find Unity Object ▸ <type>`. Clicking the field body opens nothing.
+- **Observed on 2026-12-10.** On a Unity-object member Odin records the label as `""` and hidden, although it draws
+  it. An interface-typed member keeps its recorded label.
 - **Method.** Popups opened, captured and closed inside one call; the selection tree read through Odin's public API.
-- **Quetz.** The same, with `⋮` as a separate button before the object field.
+- **Quetz.** The same, with `⋮` as a separate button before Unity's object field (A2; Odin's pencil button is not
+  carried over).
+  - The recorder writes the label hidden as Odin does, while the label is drawn.
+  - Candidates are searched on the first click and kept until the project changes. Sub-assets are the ones the
+    project window shows, in its order ([K23](#k23)).
+  - An interface-typed member keeps the one-line text of [K17](#k17); its type selector comes with the managed-reference
+    drawers.
 - **Left.** The popup's final height, and scrolling a tree of about 1000 leaves.
 
 ### Q19
@@ -543,12 +608,15 @@ and of an unrelated object, with every handler call recorded.
   - **Content.** Empty, the square is a dark grey rounded box. A sprite fills it with the image, a material shows its
     lit sphere preview, and a prefab shows its rendered preview.
   - **With several targets** the square shows a centred `—`.
+- **Observed on 2026-12-10.** An explicit height sets the row: `Height = 100` gives 100 px, `PreviewField(64, ...)` 64.
+  The row height does not depend on the alignment or the value, and the member records no child records.
 - **Method.** Rects, a pixel scan of the empty square, and captures with assets assigned to a copy.
-- **Quetz.** The same, drawn from `AssetPreview`.
+- **Quetz.** The same height. The square is Unity's object field drawn square, so its thumbnail, picker, drag and drop
+  and ping are Unity's (A2, [K22](#k22)).
 - **Left.**
   - Hover, click and drag on the square.
-  - The default `Right` alignment.
-  - An explicit height.
+  - Where the parameterless form and `Right` put the square in Odin. Quetz puts it at the value column's start for the
+    parameterless form and `Left`, at its end for `Right`.
 
 ### Q20
 
@@ -569,12 +637,21 @@ and of an unrelated object, with every handler call recorded.
 
 **Method.** Click sequences on the toggles of an in-memory copy, with the values read back.
 
+**Observed on 2026-12-10.** Rows wrap by the widest name: every observed row count, from one row of three names to
+four rows of eight, fits `max(1, floor(W / widest))` buttons per row ([L18](#l18)).
+
 **Quetz.** The same, except that mixed toggles show Unity's mixed state, departure [D10](#departures-from-odin).
 
-**Left.**
+- **Several targets holding different values.** A click on a `[Flags]` button clears its bits on every target only when
+  every target holds all of them, and sets them on every target otherwise. Each target keeps its other bits, unnamed ones
+  included, and the click is one undo step. With D10 nothing is drawn pressed, so a button every target holds is cleared
+  from an unpressed look, as the one-target rule does. The flags popup checks an item only when every target holds its
+  bits, and a pick does what its check mark showed. `None` and plain enum values are written to every target.
+- **Enum values are read and written whole,** as 64-bit values, so a `uint`-backed value from 2^31 up (a `[Flags]`
+  bit 31) survives the popup, the flags menu and the toggle buttons. Unity serializes no `long`- or `ulong`-backed enum
+  ([Spikes.md, I11](Spikes.md#editor-facts-the-attribute-drawers-rest-on)).
 
-- The open enum popups, because they may be native menus.
-- Row wrapping at other widths.
+**Left.** The open enum popups, because they may be native menus.
 
 ### Q21
 
@@ -692,11 +769,15 @@ and of an unrelated object, with every handler call recorded.
   - **Subtitle.** It adds 18 px of grey 10 pt text, which moves the line to +43.
   - **Inside an `InlineProperty` host,** an inner `Header` is drawn in the field column, level with the host label.
     The inner members restart the full root label width from the content's left edge.
+- **Observed on 2026-12-10** ([L12](#l12)).
+  - `HorizontalLine = false` makes the title row 18 px instead of 21: a `Title` and its field are 46 px.
+    `Bold = false` and an alignment change no rect.
+  - In a `HorizontalGroup` column a `Title` member starts 2 px lower than outside one: 51 px at the group's y, the
+    group 53.
+  - A `TitleGroup` draws its title above the group's block, like a `Title` on the group, with the members at +31.
 - **Method.** Pixel measurements in the probe, repeated in the Inspector window at 800 px.
 - **Quetz.** The same.
-- **Left.**
-  - `Title` with `HorizontalLine = false`, `Bold = false` or an alignment.
-  - `Title` on groups.
+- **Left.** The look of the subtitle, the line and the alignments (a person check).
 
 ### Q28
 
@@ -726,12 +807,12 @@ and of an unrelated object, with every handler call recorded.
   - A horizontal group whose column has only hidden members drops that column, and the remaining column takes the full
     width.
   - With several targets the first target decides.
+- **Observed on 2026-12-10.** A hidden member's `Title` is not drawn either.
 - **Method.** Rects and captures in both condition states, on one target and two in both orders.
 - **Quetz.** Decorators share the member's visibility everywhere, and a column whose members are all hidden is dropped.
 - **Left.**
   - List elements, inline hosts and other group kinds.
   - `ShowIf`.
-  - `Title` on a hidden member.
 
 ### Q30
 
@@ -865,7 +946,7 @@ Copy, Paste, Revert or Duplicate, and whether a right-click on a row reaches the
   - **Managed references.** One whose type differs between the targets reads `— Conflict (<declared type>)` with no
     foldout. The same type with different values draws normally.
   - **Conditions.** `ShowIf` and `ValidateInput` are evaluated on the first target only; the other targets' validators
-    are never called.
+    are never called. `Required` and `MinValue` check the first target only as well ([Q06](#q06)).
   - **Buttons.** A `[Button]` runs once per target, in target order.
 - **Method.** Two in-memory targets in both orders, with fixture values and a second value set.
 - **Quetz.**
@@ -943,6 +1024,10 @@ at 450 px in the dump host, on Unity 6000.3.20f1 and 2022.3.62f2.
 - **L entries** record Odin's layout as those dumps show it. Quetz reproduces each to the recorded 0.01 px.
 - **K entries** record what Quetz decided where Odin gave no answer, or where Quetz has to choose for itself.
 
+The attribute drawers (Phase 3) added expressions, messages and validation, clamping, the attribute drawers and the
+remaining groups. They were matched the same way, against fresh Odin dumps of collection-free parity fixtures on both
+Unity versions and against the production golden masters: L11–L19 and K18–K25, with K3, K4, K5, K10 and K17 amended.
+
 | Id | Topic |
 |---|---|
 | [L1](#l1) | Block margins and the root inset |
@@ -955,9 +1040,18 @@ at 450 px in the dump host, on Unity 6000.3.20f1 and 2022.3.62f2.
 | [L8](#l8) | `HorizontalGroup` columns |
 | [L9](#l9) | `InlineProperty` |
 | [L10](#l10) | Buttons |
+| [L11](#l11) | Message boxes |
+| [L12](#l12) | `Title` and `TitleGroup` |
+| [L13](#l13) | `BoxGroup` |
+| [L14](#l14) | `ButtonGroup` |
+| [L15](#l15) | `VerticalGroup` and nested groups |
+| [L16](#l16) | `SuffixLabel` |
+| [L17](#l17) | `MultiLineProperty` and `[TextArea]` |
+| [L18](#l18) | `EnumToggleButtons` |
+| [L19](#l19) | Other attribute rows |
 | [K1](#k1) | Activation |
 | [K2](#k2) | Members the dumps do not settle |
-| [K3](#k3) | Conditions and labels |
+| [K3](#k3) | Conditions, labels and resolver errors |
 | [K4](#k4) | Groups other than `HorizontalGroup` |
 | [K5](#k5) | Fields Unity draws |
 | [K6](#k6) | Delayed fields |
@@ -972,6 +1066,14 @@ at 450 px in the dump host, on Unity 6000.3.20f1 and 2022.3.62f2.
 | [K15](#k15) | Mixed values |
 | [K16](#k16) | Read-only foldouts |
 | [K17](#k17) | `[ShowInInspector]` values |
+| [K18](#k18) | Expressions |
+| [K19](#k19) | Messages and validation |
+| [K20](#k20) | Message boxes |
+| [K21](#k21) | Clamping |
+| [K22](#k22) | Attribute drawers |
+| [K23](#k23) | Pickers and popups |
+| [K24](#k24) | Decorators and wrappers |
+| [K25](#k25) | The editor theme |
 
 ### L1
 
@@ -1094,6 +1196,8 @@ the `Rect`'s own fields; open, the block is 58 px. Their paths are `<rect>.posit
 - The host has the content's height and takes its top and bottom margins from the content. Its side margins are 3 and 3.
 - The content's labels restart the root label width from the content's left edge, or use `LabelWidth` when it is set
   ([Q27](#q27)).
+- A `HorizontalGroup` of several columns in labelled content keeps to the value column, where Odin lays it out wider,
+  departure [D16](#departures-from-odin).
 - **Evidence.** Two rows inside a labelled host: 38 px, the rows at 183/263. A `HorizontalGroup` inside one: 22 px,
   the group at 183/263.
 
@@ -1101,6 +1205,158 @@ the `Rect`'s own fields; open, the block is 58 px. Their paths are `<rect>.posit
 
 **Buttons.** One zero-margin row across the whole width: 18 px for `Small`, the default, 31 for `Large`, or
 `ButtonHeight`. Consecutive buttons have no gap between them, so small ones follow each other every 18 px ([L2](#l2)).
+
+### L11
+
+**Message boxes.**
+
+- **Place.** A member's messages are part of its block, between its decorator rows and its field: each box, then 2 px,
+  then the next box or the field. Each box is a row with field margins (3, 3, 2, 2), or (0, 0, 2, 2) in a
+  `HorizontalGroup` column, as wide as the block.
+  - Under a `Header`: 8 + 18 + 2 + box + 2 + field. Under a `Title`: 31 + box + 2 + field. Under `Space(n)`:
+    n + 2 + box + 2 + field. Above a `[Min]` row: box + 2 + 20.
+- **Heights.** An `InfoBox` is its text's height plus its padding, at least 26 px for Info and Error and 24 for Warning;
+  `None` has no minimum, so one line is 18. A validation box is at least 32 px, and 36 with two lines. The text wraps at
+  the box's width less its insets ([K20](#k20)); in a `HorizontalGroup` column Odin lays the box out at the column's
+  previous width, floored.
+- **Margins.** Visible messages cap each side margin of the block at 3, so a message row never makes a zero-margin
+  block: in an inset list it sits at 21/422 like a plain row. A member with messages has a 2 px top margin; in a
+  `HorizontalGroup` column it starts 2 px down, while a column of buttons only starts at 0.
+- **Fractional records.** A line of message text is 12.11 px on 6000.3, so a box's height can carry a fraction.
+  GUILayout places each child of a vertical group at the rounded exact y with the rounded exact height, while the exact
+  heights add up ([Spikes.md, I6](Spikes.md#editor-facts-the-attribute-drawers-rest-on)). Odin's golden master records a
+  block from the rounded exact start of its first row to the rounded exact end of its last, so a block after such a box
+  can record a pixel more than GUILayout's rect: a 50.21 px block that starts .32 px past a whole pixel records 51, the
+  same block as the first root block records 50. Quetz records the same way. In a `HorizontalGroup` row the tallest
+  column's fraction is taken as the largest column fraction, and a group drawn inside a member's block does not restart
+  the fraction at its own rounded origin; no gated sample tells either apart ([Fixture gaps](#fixture-gaps)).
+- **Evidence.** The fixtures' messages on both versions: one-line boxes of 26, 24, 26 and 18 px, a two-line `InfoBox`
+  of 31 (6000.3) and 30 (2022.3), two validation lines of 36, a box under a `Header` (80), a `Title` (83) and a
+  `Space` (78), and three boxes over a field (114 = 26 + 2 + 32 + 2 + 32 + 2 + 18). Nine message entries of a production
+  project (52, and 80 under a `Header`), a two-line Warning in a 420 px box (30), a box above a `[Min]` row (52) and an
+  `InfoBox` of eleven lines in a 104.75 px column (139).
+
+### L12
+
+**`Title` and `TitleGroup`.**
+
+- **`Title`.** An 8 px zero-margin reservation, left out on the first root block, then the title row: 21 px, or 18 with
+  `HorizontalLine = false`, plus 18 for a subtitle, with margins (0, 3, 0, 2). A `Title` therefore adds 31 above its
+  field: 49 with an 18 px field, 46 without the line, 67 with a subtitle, and 41 as the first root block. A `Header` on
+  the same member stays above and adds its 28 (77). `Bold = false` and the alignment change no rect.
+- On 2022.3 the first root block's title row sits at 18/425: the (0, 3) row against the inset list.
+- **In a `HorizontalGroup` column** the row's margins are (0, 0, 2, 2): 8 + 2 + 21 + 2 + field, so the member is 51 px
+  at the group's y and the group 53.
+- A hidden member's `Title` is not drawn ([Q29](#q29)). Above a collapsed list that Unity draws (D12) it adds 31 to the
+  list's 22.
+- **`TitleGroup`.** The same title row with the group's name, drawn above the group's block like a `Title` on the group.
+  The members follow at +31 with no bottom padding: at 18/428 under a 6000.3 ScriptableObject root, at 21/422 in a
+  MonoBehaviour's inset list and on 2022.3. The group's record covers the title row and its members.
+- **Paint.** A bold or plain title at the row's left, a grey 10 pt subtitle, and a 1 px line 4 px above the row's
+  bottom (a person check).
+- **Evidence.** Every `Title` constructor argument and `TitleGroup` of the fixtures on both versions, a titled
+  column, the component fixture's inset root, 72 production rows per version, and a production `TitleGroup` of 192 px
+  (31 + 161).
+
+### L13
+
+**`BoxGroup`.**
+
+- A labelled box has margins (0, 0, 0, 2) and padding (4, 4, 24, 3): it is 24 + its content + 3 high, and its members
+  sit at x + 4 with the width less 8 (22/420 at a 6000.3 root), whatever their own margins, a button included.
+  `CenterLabel` changes no rect. With `ShowLabel = false` the padding is (4, 4, 3, 3): one 18 px row gives 24.
+- Inside, GUILayout's margins apply: no gap after a `HorizontalGroup`, 2 px after a list and before a zero-top-margin
+  block.
+- A box gives its list margins (0, 0) and a 0 top margin.
+- **Paint.** Unity's help box, with a 22 px header band holding the group's name (a person check).
+- **Evidence.** The fixtures' labelled, unlabelled and centred boxes (45 px with one member at 22/420, +24; 24) on both
+  versions, a box over `[ShowInInspector]` members with a message, three-deep nested groups, and production boxes of up
+  to five members.
+
+### L14
+
+**`ButtonGroup`.**
+
+- One zero-margin row as high as its tallest button: 18 px, or 31 with a `Large` one. The cells are contiguous: cell i
+  is `c_i + (W − Σc) / n` wide, where `c_i` is its label's width in the button style, so the cells share the row's
+  slack equally. Positions and widths are rounded half to even.
+- On 6000.3 label widths are fractional, so "Focus Previous" and "Focus Next" give 225 | 203. On 2022.3 they are whole
+  pixels, and the half-pixel split rounds to 226 | 202
+  ([Spikes.md, I7](Spikes.md#editor-facts-the-attribute-drawers-rest-on)). Two labels of equal width give 214 | 214.
+- Each button's record is its cell. A group gives its list margins (0, 0) and a 0 top margin.
+- **Evidence.** The fixtures' named and default groups on both versions, and 156 groups of a production project.
+
+### L15
+
+**`VerticalGroup` and nested groups.**
+
+- **As a `HorizontalGroup` column** a `VerticalGroup` is the column ([L8](#l8)): its members stack from the group's y
+  with 2 px between them. A column whose members are all hidden is dropped, and still counts in `siblingIndex`.
+- **Nested paths.** A group `A/B` is a group node at its owner's depth + 1, labelled with the nicified last segment. A
+  member carries the innermost group's kind and id, and every group attribute it declares.
+- **The three-column row.** A `HorizontalGroup` of three `VerticalGroup` columns, each a `Header` over a `HideLabel`
+  field, at a ScriptableObject root: the row at 18/428 and 48 px high (each column 28 + 18), the columns 140.67 wide
+  at 18, 161.67 and 305.33, and the next field 50 px down. Inside a composite foldout the region starts 15 px right
+  ([L8](#l8)). As a labelled `InlineProperty` host, departure [D16](#departures-from-odin).
+- **Evidence.** 24 group records and 16 nested `HorizontalGroup` and `VerticalGroup` pairs of the fixtures per version;
+  the three-column row at the root, in a composite and inline without a label, in A, B, the pair and the type default.
+
+### L16
+
+**`SuffixLabel`.**
+
+- **Overlay.** No rect changes: the suffix is painted grey, right-aligned inside the field's value rect, below any
+  `Header` ([Q05](#q05)).
+- **Beside the field.** The row's margins are (3, 4), so in an inset list the row is 1 px narrower than a plain row
+  (21/421); under a 6000.3 ScriptableObject root, which is not inset, it stays at 18/428. On a Unity `[Min]` row the
+  margins are (0, 4): 18/427 beside plain rows at 21/425. The field gives up the suffix's width plus 2, and the suffix is
+  painted right-aligned in that strip.
+- A block with a suffix beside its field has a right margin of 4; visible messages cap it at 3.
+- **Evidence.** Several hundred production rows of both kinds, 30 of them on `[Min]` rows in a MonoBehaviour, and the
+  fixtures on both versions.
+
+### L17
+
+**`MultiLineProperty` and `[TextArea]`.**
+
+- **`MultiLineProperty(n)`** is `18 n` px whatever its text: 72 for 4, 54 for the default 3, 36 for 2 (inside a box).
+- **Unity's `[TextArea(min, max)]`** on a string, drawn by Odin's own drawer, is `19 + 13 × clamp(L, min, max)` px,
+  where L is the number of visual lines of the text at the value column's width: `[TextArea]` is (3, 3), so 58; an empty
+  `TextArea(2, 4)` is 45; a text that wraps to three lines in `TextArea(1, 4)` is 58.
+- Quetz counts L as the text-area style's measured height less 3, divided by a line of 14.53 px on 6000.3 and 15 on
+  2022.3, rounded, at the previous Repaint's value-column width with no inset
+  ([Spikes.md, I7](Spikes.md#editor-facts-the-attribute-drawers-rest-on)). Every observed height matches; no dump fixes
+  the inset ([Fixture gaps](#fixture-gaps)).
+- **Evidence.** The fixtures on both versions, and production members of 54, 36, 58 and 45 px.
+
+### L18
+
+**`EnumToggleButtons`.**
+
+- One button per named value, composites and `None` included, `InspectorName` honoured, in rows of
+  `max(1, floor(W / widest))` buttons. W is the value column (263 at 18/428 on 6000.3, 258 on an inset 2022.3 row), and
+  `widest` the width of the widest name in Unity's label style, which is its text plus 2 px of padding. Rows are 18 px
+  with 2 px between them: `18 r + 2 (r − 1)`.
+- The margin over the text width that fits every observed row count lies in (0.3, 5.05] on 6000.3 and in (−0.4, 3.5] on
+  2022.3; the label style's 2 px sits in both.
+- No child records, and `expanded` false.
+- **Evidence.** Fixture enums on one row and on two, two enums of eight buttons whose widest names bracket the margin,
+  a production enum of eight names on four rows (98) and one on a single row.
+
+### L19
+
+**Other attribute rows.**
+
+- **`PreviewField`.** A row of `Height` px, 50 by default, with margins (3, 3), whatever the alignment and value; no
+  child records and `expanded` false.
+- **`ValueDropdown`.** An 18 px row with its `LabelText`; no child records, also for objects; `expanded` false.
+- **`AssetSelector`.** An 18 px row with no child records. On a Unity-object member the label is recorded as `""` and
+  hidden while it is drawn ([Q18](#q18)).
+- **`MinMaxSlider`.** An 18 px row, 52 with its message; no `x` or `y` child records; `expanded` true in the forced
+  pass.
+- **`LabelWidth`** changes no recorded rect in any dump: columns ignore it ([Q16](#q16)). It moves the value column of
+  vectors and inline content, which no dump shows.
+- **Evidence.** The fixtures on both versions and four production projects, from 4 to several hundred rows of each.
 
 ### K1
 
@@ -1132,24 +1388,42 @@ the `Rect`'s own fields; open, the block is 58 px. Their paths are `<rect>.posit
 
 ### K3
 
-**Conditions and labels.**
+**Conditions, labels and resolver errors.**
 
 - Several `ShowIf` and `HideIf` on one member combine with AND: the member is visible when every `ShowIf` holds and no
   `HideIf` does. `EnableIf` and `DisableIf` combine the same way. `ReadOnly` makes the member not editable.
-- A condition names a field, a property or a parameterless method, static or instance, of any access, and is read on
-  the first target's live parent ([Q04](#q04), [Q34](#q34)).
-- A condition that Quetz cannot evaluate leaves the member visible and enabled, and is logged once. An `@` expression
-  or a name that resolves to nothing is a warning; a read that throws is an error.
-- A `LabelText` that starts with `$` or `@` shows the member's nicified name and is logged once, until expressions are
-  evaluated.
+- A condition names a field, a property or a parameterless method, static or instance, of any access, or is an `@`
+  expression, and is read on the first target's live parent ([Q04](#q04), [Q34](#q34)).
+- **Expressions and `$` texts are evaluated** ([K18](#k18)): conditions, `InfoBox` texts and `VisibleIf`, `LabelText`,
+  `PropertyTooltip`, `Title`, its subtitle and `SuffixLabel`, `MinValue` and `MaxValue` bounds, `ValidateInput`
+  conditions and default messages, `OnValueChanged` actions and `ValueDropdown` getters.
+- **A text Quetz cannot evaluate is a fault**: one that does not bind, one whose owner is null somewhere on its path,
+  or one whose project code throws. The member stays visible, enabled and editable, and an error box
+  `<Attribute> "<declared text>": <reason>` is drawn above its other messages ([K19](#k19)). This refines the plan's
+  "an error box instead of the field": the field is kept.
+  - A faulted condition leaves the member visible and enabled. An `InfoBox` whose `VisibleIf` faults is shown.
+  - A faulted bound does not clamp. A faulted `ValueDropdown` getter leaves the member's ordinary field.
+  - A faulted label, tooltip, title or suffix text keeps the last text it showed, at first the member's name.
+- **Logging, once per key.** A text that does not bind, or whose owner is null, logs a warning; project code that throws
+  logs an error. Each cause has its own key (`<key>:bind`, `<key>:missing` and `<key>`), so a throw after a warning still
+  reaches the console once; the line prints the plain key. `ValidateInput`, `ValueDropdown` (a getter result that is no
+  collection, an enumeration that throws) and `OnValueChanged` split their keys the same way.
+- **`OnValueChanged` actions** run only on a user change, so a `$` action, or an `@` action that does not bind, is only
+  logged, once, and draws no box.
+- How Odin shows such errors is not observed ([Fixture gaps](#fixture-gaps)).
 
 ### K4
 
 **Groups other than `HorizontalGroup`.**
 
 - Every group attribute builds a group node, so the members and every later sibling index match Odin's model.
-- `VerticalGroup`, `BoxGroup`, `ButtonGroup` and `TitleGroup` draw their members as a plain stack, with no chrome, until
-  their own drawing arrives.
+- `VerticalGroup`, `BoxGroup`, `ButtonGroup` and `TitleGroup` are drawn with Odin's layout ([L12](#l12)–[L15](#l15)).
+  A `VerticalGroup` outside a `HorizontalGroup` is a stack without chrome whose margins are its members'; no dump shows
+  Odin's.
+- A `ButtonGroup` keeps its buttons on one row whatever else its path holds: a field or a subgroup on the group's path
+  is drawn after the row as an ordinary member, with its own decorators, messages and record. A `ButtonGroup` with no
+  visible button has no row and takes a `VerticalGroup`'s margins. No dump shows such a group.
+- A `BoxGroup` inside a `HorizontalGroup` column pins its members to its own inner rect.
 - A group none of whose members is visible is neither drawn nor recorded.
 
 ### K5
@@ -1169,8 +1443,9 @@ the `Rect`'s own fields; open, the block is 58 px. Their paths are `<rect>.posit
   drawers (D6).
 - **If Unity's drawer lookup changes,** the package says so once and finds drawers through public reflection. Unity then
   draws each field that has a drawer whole, its decorators included.
-- **`[TextArea]`** is Unity's drawer, 66 px for up to three lines. Odin draws its own at 58 px; that drawer comes with
-  the other attribute drawers.
+- **`[TextArea]`** on a string whose only Unity drawer is Unity's own is drawn by Quetz with the metrics of Odin's own
+  drawer ([L17](#l17)), not Unity's 66 px for up to three lines. With another drawer stacked on it, Unity draws it.
+  `[Multiline]` keeps Unity's drawer.
 
 ### K6
 
@@ -1232,7 +1507,8 @@ the `Rect`'s own fields; open, the block is 58 px. Their paths are `<rect>.posit
 **Writes through a value entry.** A project drawer's `SmartValue` or `SetValue` writes nothing when the value is equal.
 Otherwise it applies at once, in an undo group of its own named `Change <label>`, unless the current group was opened
 by such a write. A heal on the first draw after a selection is therefore one undo step and does not rename the
-selection's group ([Q28](#q28)).
+selection's group ([Q28](#q28)). A `QuetzValueEntry<ulong>` on a serialized member writes every `ulong`, above
+`long.MaxValue` included.
 
 ### K11
 
@@ -1300,7 +1576,223 @@ targets. After a write from outside, Unity's cached mixed state is cleared befor
 
 - They are drawn by declared type. An int, long, float, double, bool, string, enum, Unity object, `Color` or
   `Vector2/3/4` gets a control, and a get-only member's control is disabled. Any other type reads as one line of text.
-- A vector is one row through Unity's vector field, always in wide mode, so it stays on its row in a narrow inspector.
+- A `Vector2`, `Vector3` or `Vector4` is a vector row laid out as [L6](#l6) lays out serialized vectors: 13 px mini labels
+  X, Y, Z and w, and equal fields with 3 px gaps over the value column. Each component has its own field and its own
+  mixed state, so on targets holding different values only a component that differs shows a dash. The edited
+  components, clamped by `MinValue` and `MaxValue` (D1), are written into each target's own vector, also when the typed
+  or clamped value equals the first target's, all in the event's undo group ([K8](#k8)).
+- An edited scalar is clamped before it is written (D1, [K21](#k21)). The attribute drawers of [K22](#k22) work on these
+  members too.
+
+### K18
+
+**Expressions.**
+
+- **Compiled once.** A `$member` or `@expression` text is parsed once, then bound and compiled with
+  `System.Linq.Expressions` once per context type, text and result kind
+  ([Spikes.md, I1](Spikes.md#editor-facts-the-attribute-drawers-rest-on)). Evaluating it runs no reflection and allocates
+  nothing. A body that does not compile runs through a reflection interpreter with the same results, logged once; no
+  text in the fixtures or the production projects needed it on either Unity version. Parses, bindings, member readers
+  and the read chains from a target to a member's parent are cached for the domain; a chain is keyed by its fields,
+  because one path can cross different managed-reference types.
+- **Context.** The member's live parent, a boxed copy for a struct parent: the first target's for conditions and
+  texts, each target's for `ValidateInput`, expression bounds ([K19](#k19)) and actions.
+- **Binding.** The grammar is `QuetzExpressionParser`'s: a member path, a parameterless call, `!` and
+  `string.IsNullOrEmpty(path)`.
+  - Segment 0 is a field or property of the context type or a base type, of any access, static or instance; a
+    parameterless method when it is the called last segment, nearest declaring type first; a nested type of the context
+    type or its declaring types; or the longest dotted prefix naming a loaded type (`UnityEngine.Application`).
+  - Later segments are members of the previous segment's declared type, static only after a type.
+  - Typing is C#'s: `!` needs a bool, `string.IsNullOrEmpty` a string, and anything else is a bind fault.
+  - A null owner on the path makes the read a fault for that evaluation ([K3](#k3)); it never throws.
+- **Struct fields are used in place,** as C# uses them: a call through a struct field on the path, also a nested or a
+  static one, or on a struct parent, changes the field. A readonly field, and the struct result of a property or a
+  method, are copies, as in C# ([Spikes.md, I3](Spikes.md#editor-facts-the-attribute-drawers-rest-on)). The interpreter
+  writes its struct copies back after a call, so it gives the same results.
+- **Interfaces.** A step typed by an interface also searches the interfaces it extends, every interface before the
+  ones it extends, then `object` (`GetType`, `ToString`). A member that an intermediate interface hides with `new`
+  therefore binds the hiding declaration, as in C#, whatever order the runtime lists the interfaces in
+  ([Spikes.md, I4](Spikes.md#editor-facts-the-attribute-drawers-rest-on)). When two interfaces that do not extend each
+  other both declare the name, which C# reports as ambiguous, the one that extends more interfaces wins, then the one
+  first by ordinal full name.
+- **Conditions** compile [Q04](#q04) in: a bool as is; a string read once, true when not null or empty; a Unity object
+  through Unity's null check; an enum or integer with an enum or integer compare value compared as a 64-bit integer; an
+  enum or any other value type without one as true. Nullable, object and interface values, and other compare values,
+  follow Q04's general rule.
+- **Bounds** convert a numeric result to double; any other type is a bind fault. `MinValue(string)` and
+  `MaxValue(string)` take `@expression` or a bare member name; a `$` bound is a fault.
+- **Texts** (`InfoBox`, the `ValidateInput` default message, `LabelText`, `PropertyTooltip`, `Title`, its subtitle and
+  `SuffixLabel`) are plain text, `$member` or `@expression`. A string result is the text, null is `""`, and anything
+  else its guarded `ToString()`. They are evaluated on Layout, on the first target's parent, while the member is
+  visible; a label or tooltip is replaced only when its text changed. A `TitleGroup`'s title is plain text.
+- **Actions.** An `@` `OnValueChanged` action runs once per target on its live parent; a struct parent is written back.
+  A `ValueDropdown` getter is a member name or `@expression`.
+
+### K19
+
+**Messages and validation.**
+
+- **Sources and where they apply.**
+
+  | Source | Applies to | Shows a message when |
+  |---|---|---|
+  | `InfoBox` | any member: leaves, Unity-drawn fields, composites, buttons, `[ShowInInspector]` members, and collections, managed references and inline editors while Unity draws them (D12) | `VisibleIf` holds, or is not set |
+  | `ValidateInput` | any member but a button, collections included | the condition returns false |
+  | `Required` | reference-typed members outside collections | Unity-null (a missing reference too), a null or empty string, any other null reference; a value type never fails |
+  | `MinValue`, `MaxValue` | numeric scalars and vectors, serialized or `[ShowInInspector]`, outside collections | the value, or a component, is outside its bound |
+  | `AssetsOnly` | Unity-object members outside collections | a non-null object is not a persistent asset; null is silent, as in Odin ([Q05](#q05)) |
+  | `MinMaxSlider` | its `Vector2` or `Vector2Int` | either component is outside the limits; a min above the max alone is fine ([Q03](#q03)) |
+
+  Inside collections the element rules wait for Quetz's own list drawers.
+- **Order.** Faults ([K3](#k3)), then every `InfoBox` in declaration order, then the validators in declaration order
+  across kinds ([Q05](#q05)). `MinValue` and `MaxValue` give one message, at the first declared bound: the `MinValue`
+  text when both fail ([Q02](#q02)), one line per failing component on a vector, in x, y, z, w order. Each validator
+  adds at most one message.
+- **Every Layout, no cache.** Every source runs on every Layout of a visible member, writes nothing and keeps no
+  result ([Q06](#q06)). A source keeps its last text against its inputs, so an unchanged message allocates nothing.
+  Values are read from each target through compiled readers that copy struct steps into locals; the parent is read only
+  for expression bounds, `ValidateInput` owners and `$` and `@` texts. A `[ShowInInspector]` member whose getter threw
+  shows its error box ([K11](#k11)) and no messages.
+- **Several targets** (D5). Targets are checked in target order and the first failing target's message is shown.
+  `Required`, `AssetsOnly`, `MinMaxSlider` and constant bounds check the first target only when the targets hold the same
+  value. Expression bounds and instance `ValidateInput` methods check every target; a static `ValidateInput` method
+  stops at the first target when the values agree.
+- **`ValidateInput` binding.** `bool M(T)`, `bool M(T, ref string)`, `bool M(T, ref string, ref InfoMessageType)` and
+  `bool M(T, ref string, ref InfoMessageType?)`, nearest declaring type first, then the overload with the most
+  parameters, the nullable form before the plain one; the first parameter binds by position ([Q06](#q06)). An `@` text
+  is a bool expression, and a bool field, property or parameterless method of that name is taken as a condition. A
+  null owner of such a condition is a fault, not a pass.
+- **`ValidateInput` result.** On a fail, a non-empty message the method set replaces the default text, and a severity
+  it set replaces the attribute's. A `None` severity draws the Info icon.
+- **Texts.** `<Nice Name> is required`; `Value must be ≥ <bound>, but is <value>.` and its `≤` twin; one line
+  `x must be ≥ <bound>, but is <value>.` per failing component; `<TypeName> <object name> is not an asset.`;
+  `Value is invalid for '<Nice Name>'`; `Number is not in range.`. The nice name is the member's nicified name, not its
+  `LabelText`. A `$` or `@` message that yields null draws an empty box of the minimum height.
+- **Numbers.** A bound prints as its double in 15 significant digits (`0.00999999977648258` for `0.01f`,
+  `1.40129846432482E-45` for `float.Epsilon`); a value prints as its own type prints it (`-5`, `0.3`, `-2.25`), as Odin's
+  gallery shows ([Q05](#q05)). Both use the current culture; whether Odin does is a person check.
+
+### K20
+
+**Message boxes.**
+
+- **One text style on both Unity versions:** the editor's default font at size 10, word-wrapped. `InfoBox` text starts
+  25 px into the box, with 3 px above and below; validation and fault text starts 31 px in, with 6 px above and below;
+  both end 3 px before the right edge. A line is 12.11 px on 6000.3 and 12 on 2022.3, and GUILayout measures it itself,
+  so the height follows the text and the box width ([Spikes.md, I5](Spikes.md#editor-facts-the-attribute-drawers-rest-on)).
+- **A box is a GUILayout row:** an icon cell that holds the minimum height beside a word-wrapped text cell, so the text
+  is measured at the width the box gets: the current one at a root row, the previous frame's floored width in a
+  `HorizontalGroup` column ([L11](#l11)).
+- **Paint.** Unity's help box as fill and border, the same for every severity; a validation or fault box is inset 1 px on
+  each side. A 16 px console icon sits where [Q05](#q05) places it, vertically centred, with none on a `None` `InfoBox`
+  and the Info icon on a `None` validation. The text is vertically centred. The look is a person check.
+- **Records** follow Odin's rule for fractional rows ([L11](#l11)).
+
+### K21
+
+**Clamping.**
+
+- `MinValue` and `MaxValue` clamp only a user edit, never on draw (D1), where the edit is written:
+  - an int field after its own range clamp, and a long, uint or ulong field before its unsigned clamp;
+  - a float or double field, delayed ones at commit;
+  - the edited component of a vector row only;
+  - a `[ShowInInspector]` scalar, and the edited components of a `[ShowInInspector]` vector, before the write;
+  - a numeric field Unity drew (a `[Min]` row with `MinValue`), whose pending value is clamped before it is applied.
+- **Whole numbers.** A minimum rounds up and a maximum rounds down, so the stored value meets its bound.
+- **Crossed bounds.** Min first, then max, so max wins ([Q02](#q02)). The bounds are read on the first target's parent,
+  because one value is written to every target. A faulted bound does not clamp.
+- **Floats.** A float is compared with the bound as a double and clamped to `(float)bound`; where the two differ the
+  message stays after the clamp, as Odin's does ([Q02](#q02)).
+- `MinMaxSlider` fields clamp by their own rule ([Q03](#q03)).
+- **Limit.** A `ulong` above `long.MaxValue` shows negative in its field and cannot be typed; a `[Min]` row with a
+  `MinValue` clamp on such a value would write the bound. No project holds such a value.
+
+### K22
+
+**Attribute drawers.**
+
+- **One per member,** in this order: `ValueDropdown`, `AssetSelector`, `PreviewField`, `EnumToggleButtons`,
+  `MinMaxSlider`, `MultiLineProperty`, Odin's `[TextArea]` ([K5](#k5)). It replaces the member's ordinary field; a
+  project value drawer still comes before it, and its `CallNextDrawer` lands in it.
+- **Serialized and `[ShowInInspector]` members alike,** inside Unity's property scope (prefab bold, the override bar,
+  Unity's menu), with the mixed state. A drawer writes only on a user change: a serialized member through the tree's
+  pending write, a `[ShowInInspector]` member through the queued write of [K8](#k8). With targets holding different
+  values, a composite value is written per target, each keeping what was not edited.
+- **Scope.** `ValueDropdown` and `AssetSelector` draw leaves and `[ShowInInspector]` members; on a composite or vector
+  member a `ValueDropdown` keeps the ordinary drawing (no project has one). An interface-typed `AssetSelector` member
+  keeps the one-line text of [K17](#k17) and its label.
+- **`MinMaxSlider`** ([Q03](#q03), D15). Limits: on a slider whose range is about 1e-4 of its magnitude, drags of a pixel
+  or less are lost to the rounding floor; with a stored min of ±`float.MaxValue` a max-thumb drag writes nothing; Unity
+  offers no thumb to grab with a NaN max; a `Vector2Int` slider with fractional limits can round a moved or typed value
+  past a limit. No project has such a slider.
+- **`EnumToggleButtons`** ([Q20](#q20), [L18](#l18)). The buttons per row are decided on Layout from the previous
+  Repaint's width and kept for that frame's other events, because a `HorizontalGroup` column's label width differs
+  between Layout and Repaint ([L8](#l8)): the number of rows a Repaint draws is the one its Layout reserved. With targets
+  holding different values, nothing is drawn pressed (D10). Unnamed bits are never written by drawing.
+- **`MultiLineProperty` and `[TextArea]`.** Unity's text area, word-wrapped, over the value column, or the whole row
+  under `HideLabel`; read-only when the member is not editable. A text with CRLF line breaks is written only on a user
+  change.
+- **`PreviewField`.** The square is Unity's object field drawn `Height × Height` at the value column's start (`Left` and
+  the parameterless form) or end (`Right`), so its thumbnail, picker, drag and drop and ping are Unity's (A2). While
+  Unity loads previews, the inspector repaints at most ten times a second and 50 times per member.
+- **`AssetsOnly`.** The object field refuses scene objects, on serialized and `[ShowInInspector]` members.
+
+### K23
+
+**Pickers and popups.**
+
+- **One route for answers.** A pick reaches the inspector that opened the popup as a command event keyed by the tree
+  and the member's path. The member's drawer takes it in that event and writes it through the normal path, inside the
+  tree's apply bracket, so a drawer that repairs its value while drawing cannot roll the pick back ([Q28](#q28)). An
+  answer no drawer took in its event is dropped, never applied later. The selector reports a pick after its own GUI
+  pass. The flags enum menu answers through the same route.
+- **The selector** of `ValueDropdown` and `AssetSelector` is as wide as the field, with 23 px rows, 1 px separators,
+  the current value highlighted, an optional search field, folder headings that cannot be picked, a search that lists
+  matching items flat, and Up, Down, Return and Escape. An empty list says so.
+- **`ValueDropdown` getter.** It runs when the popup opens, and on Layout only when the member's value, its mixed state
+  or the tree changed; the closed text is kept in between ([Q17](#q17)). A getter that faults, returns no collection or
+  throws while enumerating is a fault ([K3](#k3)): its error box shows from the next Layout, and the member keeps its
+  ordinary field.
+- **`ValueDropdown` writes.** A pick is written to every target when it differs from the first target's value or the
+  targets differ, and only while the member is editable.
+  - Into a serialized whole-number or enum member, a whole number or an enum is written only when it fits the member's
+    own type, or an enum member's underlying type. An enum of another type is taken by its number. A `ulong` above
+    `long.MaxValue` goes into a `ulong` member exactly.
+  - Into a float or double member, any whole or real number, except a finite double beyond float's range into a float.
+    Infinities and NaN are kept, and a value beyond float's precision is rounded.
+  - Into any other serialized member, and into any `[ShowInInspector]` member, only a value of the member's exact type.
+  - A pick that does not fit is not written, and logs one warning per member and picked type.
+- **Undo.** A pick into a serialized member is one undo step. A pick into a member Unity does not serialize records no
+  undo step, because Unity's undo stores serialized state only, as for every `[ShowInInspector]` write ([K8](#k8)).
+- **`AssetSelector` candidates** are searched on the first click, never while drawing, and kept until the project
+  changes. For a non-component type: the assets of the type, folders skipped, with the main asset and the sub-assets the
+  project window shows, files in the project window's order. For a component type: the prefabs whose root holds the
+  component, found through the scripts of the type and its subtypes; a built-in component type loads every prefab. A
+  failure while loading keeps what was found, logged once.
+- **`AssetSelector` rows.** With `FlattenTreeView`, one row per candidate: its full path, `<file>/<name>` for a sub-asset,
+  and a mini thumbnail. Otherwise an indented list: a heading per folder segment, the main asset by its object name, a
+  file whose main asset is not a candidate as a heading, its sub-assets one level below; the search matches full paths.
+  The popup is as wide as the value column, button included, always searchable, and has no None row ([Q18](#q18)).
+
+### K24
+
+**Decorators and wrappers.**
+
+- **`Title`** items come after the member's `Header`, `Space` and Unity decorators ([Q27](#q27)). On a collection, a
+  managed reference or an inline editor that Unity draws (D12), and on a field whose decorators Unity draws itself
+  (A6), Quetz still draws the `Title`, as it draws the `InfoBox` and `ValidateInput` messages there.
+- **`LabelWidth`** sets the label width of its member and the member's children; in a `HorizontalGroup` column it
+  replaces the column's own label width ([Q16](#q16)).
+- **`SuffixLabel`** applies once, to the next row its member's field takes ([L16](#l16)). A member's children, an inline
+  host's content and a group's members never take their owner's suffix.
+
+### K25
+
+**The editor theme.** The package's cached styles, colours and icons follow a switch of the editor theme, which reloads
+no domain: a style is rebuilt when the skin differs from the one it was built under, and a built-in icon is loaded per
+skin ([Spikes.md, I10](Spikes.md#editor-facts-the-attribute-drawers-rest-on)). That covers the message boxes and their
+icons, `SuffixLabel`, the `Title` subtitle, `MultiLineProperty` and `[TextArea]`, the `BoxGroup` label, the
+`AssetSelector` button, the selector rows, the `ValueDropdown` script icon and the toolbar `+`.
 
 ## Departures from Odin
 
@@ -1323,7 +1815,7 @@ targets. After a write from outside, Unity's cached mixed state is cleared befor
 | D2 | `DelayedProperty` commits on Enter and on focus loss | Commits on Enter only; pending text survives focus loss and is usually committed by a later click, but is sometimes dropped | [Q25](#q25) |
 | D3 | A drop on a non-empty list's header appends at the end with the Copy cursor, expanded or collapsed | Over the title: the None cursor, yet a synthetic drop on an expanded list appends (collapsed not checked). Over the right part: inserts at row 0, or at a stale index on a collapsed list | [Q30](#q30) |
 | D4 | A managed-reference foldout stays clickable under a false `EnableIf` | Locks it in its current state | [Q35](#q35) |
-| D5 | Validation runs on every target and shows the first failing target's message | Runs `ValidateInput` on the first target only; `Required` and `MinValue` with disagreeing targets not observed yet | [Q06](#q06), [Q34](#q34) |
+| D5 | Validation runs on every target and shows the first failing target's message | Runs `ValidateInput`, `Required` and `MinValue` on the first target only, on both Unity versions | [Q06](#q06), [Q34](#q34) |
 | D6 | A non-object type with only a UI Toolkit drawer is drawn by Quetz's own drawers | Hosts the UI Toolkit element in the Inspector window; breaks a plain IMGUI host | [Q26](#q26) |
 | D7 | Not carried over: the quaternion draw-mode switch and presets, `Customize Type`, `Resolve type conflict`, `Open in new inspector` | Offers them in the context menu | [Q24](#q24), [Q33](#q33) |
 | D8 | A null element in a `CompletelyHidden` inline-editor list gets a visible object-field row | Draws it about 6 px high | [Q13](#q13) |
@@ -1337,12 +1829,14 @@ targets. After a write from outside, Unity's cached mixed state is cleared befor
 | D11 | Drawing a `LayerMask` never writes, also when the mask has bits on unnamed layers | Dirtied such masks on draw: a config of a production project, and the fixture prefab whose mask is `~0` | [K7](#k7) |
 | D12 | For now, lists, arrays, managed references and `InlineEditor` members in an activated type are drawn by Unity's property field, with Quetz's visibility and label | Its own list, managed-reference and inline-editor drawers | [K9](#k9) |
 
-**Proposed**, from the inspector core:
+**Accepted with the attribute drawers** (2026-12-10); D13 and D14 were proposed with the inspector core:
 
 | Id | Quetz | Odin | Answer |
 |---|---|---|---|
 | D13 | A `Header` above a `[Min]` field or an `AnimationCurve` is drawn once | Draws it twice: blocks of 76 and 73 px in other production projects | [L4](#l4) |
-| D14 | `HorizontalGroup`'s `MarginLeft` and `MarginRight` are ignored | Not observed: no member in the dumps sets them | [L8](#l8) |
+| D14 | `HorizontalGroup`'s `MarginLeft` and `MarginRight` are ignored: on 6000.3 a (10, 10) row's two columns are 212.5 px wide, at 18 and 233.5 | Applies them: 28/202.5 and 243.5/202.5 on 6000.3, 28/201 and 242/201 on 2022.3. On 2022.3 the row then passes no left margin out and sits at 18/425 where Quetz's, like any plain row, is inset to 21/422. No project sets them | [L8](#l8) |
+| D15 | `MinMaxSlider` is Unity's slider: dragging the bar between the thumbs moves both | A click left or right of the centre moves one thumb | [Q03](#q03) |
+| D16 | An `InlineProperty` host over a `HorizontalGroup` of several columns stays inside the inspector: its row takes the 263 px value column, columns 85.67 wide | Lays the row out 333 px wide from x 183, past the inspector's edge, columns 109 wide | [L9](#l9), [L15](#l15) |
 
 ## Checks left for a person
 
@@ -1386,17 +1880,32 @@ in-memory copies or a throwaway branch.
       enum: each should write once and fire `OnValueChanged` once.
     - Compare `Header`, `Space` and `[Min]` rows with Odin's, and a type Quetz does not draw with Unity's own inspector.
     - Run **Inspect All** and **Compare Odin and Quetz Dumps...** from the menu ([GoldenMaster.md](GoldenMaster.md#quetz-side)).
+13. **Attribute drawers.** In a project with Odin removed, next to Odin's gallery pictures of the parity fixtures
+    ([Baseline.md](Baseline.md)), on both skins:
+    - Message boxes: fill, border, icon size and place, text placement, the `None` looks and a fault box ([K20](#k20)).
+    - `Title` text, subtitle and line; the `BoxGroup` body, header band and centred label; `ButtonGroup` cells;
+      `TitleGroup`.
+    - `EnumToggleButtons` rows: button widths, the pressed and mixed looks, and a real click.
+    - `SuffixLabel` beside the field and as an overlay; typing and scrolling in `MultiLineProperty` and `[TextArea]`.
+    - `PreviewField` squares, `Left` and `Right`, with a `Sprite`, a `Texture2D`, a prefab and a `Material`; drag and drop
+      onto them and ping.
+    - `MinMaxSlider` field widths (40 px against Odin's about 39) and a real bar drag (D15).
+    - `AssetsOnly` and `AssetSelector` refusing a scene object dragged onto them.
+    - `ValueDropdown`: the closed look, the list's row height, separators and highlight, search from ten items, the
+      keyboard, the `Null` texts and the script icon, a `Sprite` item's thumbnail.
+    - `AssetSelector`: the `⋮` button and the object field next to Odin's, the selector tree in a real project (folders,
+      indentation, scrolling), its search, the flat list of `FlattenTreeView`, and a list for a component type.
+    - The flags enum menu, now answered through the popup route of [K23](#k23); a pick in Unity's object selector on
+      2022.3.
+    - Switch the editor theme in Preferences with these drawers in view: the message icons, the `ValueDropdown` script
+      icon, the toolbar `+` and the text styles should follow without a domain reload ([K25](#k25)).
+14. **Culture** ([K19](#k19)). On a machine whose culture writes a decimal comma, compare the numbers in messages with
+    Odin's.
 
 ## Fixture gaps
 
 Additions that would close the open parts above:
 
-- **Validation ([Q02](#q02), [Q05](#q05), [Q06](#q06), [Q34](#q34)).**
-  - Coupled bounds declared with `MaxValue` before `MinValue`.
-  - `MinValue` declared before `ValidateInput`.
-  - A wrapping message.
-  - Target pairs that fail only on the second target, for `Required` and `MinValue`.
-  - A field with a `Header`, a Unity attribute drawer such as `Range`, and a message.
 - **Attributes on members ([Q01](#q01), [Q07](#q07), [Q08](#q08)).**
   - `PropertyOrder` ties across inheritance.
   - `[field: HideIf]`.
@@ -1408,10 +1917,8 @@ Additions that would close the open parts above:
   - A `[SerializeReference]` array and a struct implementing `IShape`.
   - A void `CustomAddFunction`.
   - A last element sharing a sub-reference.
-- **Other members ([Q17](#q17), [Q18](#q18), [Q19](#q19), [Q22](#q22), [Q26](#q26)).**
+- **Other members ([Q17](#q17), [Q22](#q22), [Q26](#q26)).**
   - A deterministic, sorted sprite list for `ValueDropdown`.
-  - A Unity-object `AssetSelector` with `FlattenTreeView`.
-  - `PreviewField` with the default alignment.
   - A component fixture with runtime `[ShowInInspector]` values.
   - A UI Toolkit-only drawer nested in a composite and in a list.
 - **Inline editors ([Q21](#q21)).**
@@ -1421,3 +1928,27 @@ Additions that would close the open parts above:
 - **Context ([Q15](#q15), [Q30](#q30)).**
   - A second object list to drag between.
   - A struct-valued member with a shallow `OnValueChanged`.
+- **Attribute drawers.** The 2026-12-10 fixtures answered the validation gaps above (coupled bounds in both orders,
+  `MinValue` before `ValidateInput`, wrapping messages, second-target pairs, a `Header` with `Range` and a message), a
+  flattened `AssetSelector` and a default `PreviewField`. Not settled by any dump yet:
+  - `TitleGroup` or `BoxGroup` as the first root block; a `Large` button in a `ButtonGroup`; a `BoxGroup` in a
+    `HorizontalGroup` column; a `ButtonGroup` whose path also holds a field or a subgroup ([K4](#k4)).
+  - The text inset of Odin's `[TextArea]` drawer: every fixture text has the same line count over the plausible widths
+    ([L17](#l17)).
+  - `LabelWidth` in a column or on a vector; a standalone `VerticalGroup`; a `Header` in a column on the first root
+    block.
+  - A `$` or `@` message that yields null; the `Required` and `ValidateInput` default texts on a member with
+    `LabelText` ([K19](#k19)).
+  - How Odin shows a text it cannot evaluate ([K3](#k3)).
+  - Messages of more than two lines on 2022.3, and a `Header` inside an `InlineProperty` host on 2022.3, which Odin
+    records 425 px wide and Quetz 422.
+  - A `Title` on an `InlineProperty` `HideLabel` member as a MonoBehaviour's first root block, which Odin records at
+    15/431, inside an entry with collections.
+  - A `BoxGroup` after fractional message boxes: whether a group restarts the fraction at its own rounded origin, and
+    a `HorizontalGroup` row whose columns end on different fractions ([L11](#l11)). One sample, out of the gate, differs
+    by 1 px.
+  - The value state of an `AnimationCurve` or `Gradient` field on a type default: Odin records `none`, Quetz
+    `nullReference`.
+  - A `ValueDropdown` on a composite or vector member, and an `@` condition that returns neither a bool nor a value
+    [Q04](#q04) covers.
+  - The message of a `MinValue` inside a managed reference, which waits for Quetz's managed-reference drawers.

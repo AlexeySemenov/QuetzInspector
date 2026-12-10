@@ -8,13 +8,16 @@ using UnityEngine;
 namespace PD.QuetzInspector.Editor.Drawing.Lanes
 {
     /// <summary>
-    /// Lane 1 (Decisions.md, L3): the member's Unity Header and Space attributes in declaration order with Odin's metrics, and Unity's other IMGUI
-    /// decorators. Odin draws them in the list the node's block sits in, before the block, and records the node from the first decorator
-    /// row to the end of its block; so does Quetz (<see cref="DrawAbove"/>). A Header is a zero-margin 8 px reservation (none on the first
-    /// root block) and an 18 px label row with field side margins, whose bottom margin meets the block's top margin, so Header + field is
-    /// 46 px (38 on the first root block). A Space is a GUILayout space: no margins of its own, no gap before it, 2 px after it. Another
-    /// decorator is a zero-margin row of its height. The block keeps its own margins: in a list that GUILayout insets, the content of a
-    /// decorated block is inset too, while the reservation keeps the recorded block flush (Decisions.md, L1).
+    /// Lane 1 (Decisions.md, L3): the member's Unity Header and Space attributes in declaration order with Odin's metrics, Unity's other IMGUI
+    /// decorators, then the member's Title attributes (Q27: a Header stays above a Title in either order). Odin draws them in the list the
+    /// node's block sits in, before the block, and records the node from the first decorator row to the end of its block; so does Quetz
+    /// (<see cref="DrawAbove"/>). A Header is a zero-margin 8 px reservation (none on the first root block) and an 18 px label row with
+    /// field side margins, whose bottom margin meets the block's top margin, so Header + field is 46 px (38 on the first root block). A Space
+    /// is a GUILayout space: no margins of its own, no gap before it, 2 px after it. Another decorator is a zero-margin row of its height. A
+    /// Title is the same reservation and a title row (TitleRow); a TitleGroup's title is drawn the same way above the group's block, so its
+    /// members keep the list's inset rule. Where Unity draws the node's decorators (A6) the lane holds only the Titles. The block keeps its
+    /// own margins: in a list that GUILayout insets, the content of a decorated block is inset too, while the reservation keeps the recorded
+    /// block flush (Decisions.md, L1).
     /// </summary>
     internal sealed class DecoratorLane : DrawerLink
     {
@@ -31,12 +34,7 @@ namespace PD.QuetzInspector.Editor.Drawing.Lanes
         /// <summary>The lane for <paramref name="node"/>, or null when it has no decorator Quetz draws.</summary>
         public static DecoratorLane Create(QuetzProperty node, bool unityDrawsDecorators)
         {
-            if (unityDrawsDecorators)
-            {
-                return null;
-            }
-
-            List<Item> collected = Collect(node);
+            List<Item> collected = Collect(node, unityDrawsDecorators);
             return collected == null ? null : new DecoratorLane(collected.ToArray());
         }
 
@@ -48,11 +46,11 @@ namespace PD.QuetzInspector.Editor.Drawing.Lanes
                 return node.Chain is DecoratorLane;
             }
 
-            return !DrawerChainFactory.UnityDrawsDecorators(node) && Collect(node) != null;
+            return Collect(node, DrawerChainFactory.UnityDrawsDecorators(node)) != null;
         }
 
         /// <summary>
-        /// Whether one of the lane's rows takes part in GUILayout's margins with zero side margins (a Header's reservation, another
+        /// Whether one of the lane's rows takes part in GUILayout's margins with zero side margins (a Header's or Title's reservation, another
         /// decorator's row), which makes the list it sits in flush; a Space does not take part.
         /// </summary>
         public bool HasZeroMarginRow
@@ -119,6 +117,21 @@ namespace PD.QuetzInspector.Editor.Drawing.Lanes
                         }
 
                         break;
+                    case ItemKind.Title:
+                        if (!(i == 0 && firstRoot))
+                        {
+                            Include(ref covered, ref any, QuetzLayout.FlushRow(TitleRow.Reservation), repaint);
+                        }
+
+                        row = QuetzLayout.TitleRow(TitleRow.Height(item.HasSubtitle, item.HorizontalLine));
+                        if (repaint)
+                        {
+                            TitleRow.Paint(row, ItemText(node, item.TextIndex, item.Text), ItemText(node, item.TextIndex < 0 ? -1 : item.TextIndex + 1, item.Subtitle), item.Bold,
+                                item.HorizontalLine);
+                        }
+
+                        Include(ref covered, ref any, row, repaint);
+                        break;
                     default:
                         float height = item.Decorator.GetHeight();
                         float reserved = i == items.Length - 1 && Next != null ? Mathf.Max(0f, height - DrawerChainFactory.LeadingTopMargin(node, true)) : height;
@@ -151,8 +164,25 @@ namespace PD.QuetzInspector.Editor.Drawing.Lanes
             any = true;
         }
 
-        private static List<Item> Collect(QuetzProperty node)
+        /// <summary>A Title's text: the node's evaluated "$"/"@" text when it has one, else the declared text.</summary>
+        private static string ItemText(QuetzProperty node, int index, string declared)
         {
+            return index >= 0 && node.Texts != null ? node.Texts.Text(index) ?? string.Empty : declared;
+        }
+
+        /// <summary>The lane's items: Header, Space and Unity's decorators in declaration order (none when Unity draws them), then the Titles.</summary>
+        private static List<Item> Collect(QuetzProperty node, bool unityDrawsDecorators)
+        {
+            if (node.Kind == PropertyKind.Group)
+            {
+                if (!(node.Group is TitleGroupAttribute titleGroup))
+                {
+                    return null;
+                }
+
+                return new List<Item> { Item.Title(titleGroup.GroupName, null, true, true, -1) };
+            }
+
             MemberEntry member = node.Member;
             if (member == null || member.Attributes == null)
             {
@@ -160,20 +190,25 @@ namespace PD.QuetzInspector.Editor.Drawing.Lanes
             }
 
             List<Item> collected = null;
-            List<DecoratorDrawer> unityDecorators = node.UnityDrawer.Decorators;
+            List<Item> titles = null;
+            List<DecoratorDrawer> unityDecorators = unityDrawsDecorators ? null : node.UnityDrawer.Decorators;
             bool[] used = unityDecorators != null ? new bool[unityDecorators.Count] : null;
             foreach (Attribute attribute in member.Attributes)
             {
                 Item item;
                 switch (attribute)
                 {
-                    case HeaderAttribute header:
+                    case TitleAttribute title:
+                        titles = titles ?? new List<Item>();
+                        titles.Add(Item.Title(title.Title, title.Subtitle, title.Bold, title.HorizontalLine, 2 * titles.Count));
+                        continue;
+                    case HeaderAttribute header when !unityDrawsDecorators:
                         item = new Item(ItemKind.Header, header.header, 0f, null);
                         break;
-                    case SpaceAttribute space:
+                    case SpaceAttribute space when !unityDrawsDecorators:
                         item = new Item(ItemKind.Space, null, space.height, null);
                         break;
-                    case PropertyAttribute _:
+                    case PropertyAttribute _ when !unityDrawsDecorators:
                         DecoratorDrawer decorator = TakeDecorator(unityDecorators, used, attribute.GetType());
                         if (decorator == null || !UnityInternals.CanDecoratorDrawInImgui(decorator.GetType()))
                         {
@@ -188,6 +223,12 @@ namespace PD.QuetzInspector.Editor.Drawing.Lanes
 
                 collected = collected ?? new List<Item>();
                 collected.Add(item);
+            }
+
+            if (titles != null)
+            {
+                collected = collected ?? new List<Item>();
+                collected.AddRange(titles);
             }
 
             return collected;
@@ -218,7 +259,8 @@ namespace PD.QuetzInspector.Editor.Drawing.Lanes
         {
             Header,
             Space,
-            Decorator
+            Decorator,
+            Title
         }
 
         private readonly struct Item
@@ -227,13 +269,36 @@ namespace PD.QuetzInspector.Editor.Drawing.Lanes
             public readonly string Text;
             public readonly float Fixed;
             public readonly DecoratorDrawer Decorator;
+            public readonly string Subtitle;
+            public readonly bool HasSubtitle;
+            public readonly bool Bold;
+            public readonly bool HorizontalLine;
+
+            /// <summary>A Title's index in the node's AttributeTexts (its subtitle is the next one); -1 for a TitleGroup's literal title.</summary>
+            public readonly int TextIndex;
 
             public Item(ItemKind kind, string text, float fixedHeight, DecoratorDrawer decorator)
+                : this(kind, text, fixedHeight, decorator, null, false, false, -1)
+            {
+            }
+
+            private Item(ItemKind kind, string text, float fixedHeight, DecoratorDrawer decorator, string subtitle, bool bold, bool horizontalLine,
+                int textIndex)
             {
                 Kind = kind;
                 Text = text;
                 Fixed = fixedHeight;
                 Decorator = decorator;
+                Subtitle = subtitle;
+                HasSubtitle = !string.IsNullOrEmpty(subtitle);
+                Bold = bold;
+                HorizontalLine = horizontalLine;
+                TextIndex = textIndex;
+            }
+
+            public static Item Title(string text, string subtitle, bool bold, bool horizontalLine, int textIndex)
+            {
+                return new Item(ItemKind.Title, text, 0f, null, subtitle, bold, horizontalLine, textIndex);
             }
         }
     }

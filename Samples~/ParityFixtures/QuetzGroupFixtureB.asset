@@ -1,0 +1,57 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 892c3d82451e4d918b390b8f9eb43568, type: 3}
+  m_Name: QuetzGroupFixtureB
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzGroupFixture
+  hideFlagged: 1
+  topSpeed: 100
+  acceleration: 10
+  handling: 5
+  cost: 251
+  tier:
+    TopSpeed: 120
+    Acceleration: 0
+    Handling: 0
+    Cost: 300
+  hiddenLabelTier:
+    TopSpeed: 0
+    Acceleration: 0
+    Handling: 0
+    Cost: 0
+  stackedA: 0
+  stackedB: 0
+  stackedNarrow: 
+  droppedColumn: 0
+  keptColumn: 0
+  pixelColumn: 0
+  autoColumn: 0
+  shareColumn: 0
+  titledColumn: 0
+  unlabelledBox: 0
+  centeredBox: 0
+  outerFirst: 0
+  outerLeftA: 0
+  outerLeftB: 0
+  outerRight: 0
+  titlePlain: 2
+  titleSubtitle: 0
+  titleNoLine: 0
+  titleNotBold: 0
+  titleAndHeader: 0
+  headerAndTitle: 0
+  titleHidden: 0
+  symmetry:
+    mirrorX: 1
+    offset: 0
+  titleGrouped: 0
+  titledRowA: 0
+  titledRowB: 0

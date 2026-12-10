@@ -7,16 +7,23 @@ namespace PD.QuetzInspector.Editor.Drawing
 {
     /// <summary>
     /// The side margins a node gives the vertical list it is drawn in (Decisions.md, L1), as GUILayout propagates them through none-style groups:
-    /// 3 for field-like rows, 0 for a button, a [Min] row or a list holding a decorator's zero-margin row, the smallest of the children for
-    /// an open foldout. Rows inside a HorizontalGroup column are drawn pinned and flush, so a group cannot read its columns' margins from
-    /// GUILayout; this model gives it what a none-style row would pass outward (Odin's fixture dump: a group of plain columns is inset like
-    /// a plain row, and one behind an indent space has no left margin).
+    /// 3 for field-like rows, 0 for a button, a [Min] row, a Box or Title group, a Button group with its row or a list holding a decorator's or
+    /// Title's zero-margin row, the smallest of the children for an open foldout, a VerticalGroup or a Button group without a visible button,
+    /// and a right margin of 4 for a row beside its SuffixLabel.
+    /// Rows inside a HorizontalGroup column are drawn pinned and flush, so a group cannot read its columns' margins from GUILayout; this model
+    /// gives it what a none-style row would pass outward (Odin's fixture dump: a group of plain columns is inset like a plain row, one behind
+    /// an indent space has no left margin, and one whose last column holds a Title has no right margin).
     /// </summary>
     internal static class BlockMargins
     {
         public const int Field = 3;
+        public const int Suffix = 4;
 
-        /// <summary>The margins the node and its decorator rows give the list, at the indent level it is drawn with.</summary>
+        /// <summary>
+        /// The margins the node and its decorator rows give the list, at the indent level it is drawn with: the smallest of the rows' and the
+        /// block's, where a Header's or Title's reservation and Unity's other decorators have none (the model is never asked about the first
+        /// root block, which has no reservation).
+        /// </summary>
         public static void InList(QuetzProperty node, int indentLevel, out int left, out int right)
         {
             if (PropertyDrawing.ChainOf(node) is DecoratorLane lane && lane.HasZeroMarginRow)
@@ -29,8 +36,18 @@ namespace PD.QuetzInspector.Editor.Drawing
             Block(node, indentLevel, out left, out right);
         }
 
-        /// <summary>The margins of the node's own block.</summary>
+        /// <summary>The margins of the node's own block; visible message boxes, field-like rows, cap each side at 3 (Decisions.md Q05), a suffix's 4 included.</summary>
         public static void Block(QuetzProperty node, int indentLevel, out int left, out int right)
+        {
+            OwnBlock(node, indentLevel, out left, out right);
+            if (node.State.Visible && node.State.Messages.Count > 0)
+            {
+                left = left < Field ? left : Field;
+                right = right < Field ? right : Field;
+            }
+        }
+
+        private static void OwnBlock(QuetzProperty node, int indentLevel, out int left, out int right)
         {
             left = Field;
             right = Field;
@@ -39,17 +56,23 @@ namespace PD.QuetzInspector.Editor.Drawing
                 return;
             }
 
+            // A SuffixLabel beside the field gives the row the field takes a right margin of 4, on a zero-margin row too.
+            int suffixRight = node.HasSuffix ? Suffix : 0;
             switch (node.Kind)
             {
                 case PropertyKind.Method:
                     left = 0;
-                    right = 0;
+                    right = suffixRight;
                     return;
                 case PropertyKind.UnityDrawn:
                     if (UnityBridge.IsMinRow(node))
                     {
                         left = 0;
-                        right = 0;
+                        right = suffixRight;
+                    }
+                    else if (node.HasSuffix)
+                    {
+                        right = Suffix;
                     }
 
                     return;
@@ -57,6 +80,12 @@ namespace PD.QuetzInspector.Editor.Drawing
                     if (node.Group is HorizontalGroupAttribute)
                     {
                         HorizontalGroup(node, indentLevel, out left, out right);
+                    }
+                    else if (node.Group is BoxGroupAttribute || node.Group is TitleGroupAttribute ||
+                        node.Group is ButtonGroupAttribute && ButtonGroupDrawer.HasButtonRow(node))
+                    {
+                        left = 0;
+                        right = 0;
                     }
                     else
                     {
@@ -75,6 +104,11 @@ namespace PD.QuetzInspector.Editor.Drawing
                         return;
                     }
 
+                    if (node.HasSuffix)
+                    {
+                        right = Suffix;
+                    }
+
                     if (node.State.Expanded)
                     {
                         Smallest(node.Children, indentLevel + 1, out int childLeft, out int childRight);
@@ -84,6 +118,11 @@ namespace PD.QuetzInspector.Editor.Drawing
 
                     return;
                 default:
+                    if (node.HasSuffix)
+                    {
+                        right = Suffix;
+                    }
+
                     return;
             }
         }

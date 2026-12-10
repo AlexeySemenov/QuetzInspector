@@ -10,8 +10,8 @@ namespace PD.QuetzInspector.Editor.Drawing
     /// <summary>
     /// Draws one node in its own block: hidden nodes take no space but count as drawn, a group none of whose members is
     /// visible is not drawn at all (Decisions.md, K4), the decorator rows go above the block and the rest of the node's drawer chain draws inside it,
-    /// and on Repaint the rect from the first decorator row to the end of the block, the draw count and GUI.enabled are stored for the
-    /// recorder.
+    /// and on Repaint the rect from the first decorator row to the end of the block (each edge at its rounded exact position, FractionalLayout),
+    /// the draw count and GUI.enabled are stored for the recorder.
     /// </summary>
     internal static class PropertyDrawing
     {
@@ -37,11 +37,16 @@ namespace PD.QuetzInspector.Editor.Drawing
 
             DrawerLink chain = state.Fault == null ? ChainOf(node) : null;
             DecoratorLane lane = chain as DecoratorLane;
+
+            // An owner's SuffixLabel request is for its own row: the rows of this block never take it.
+            using (QuetzLayout.SuffixScope.Suspend())
             using (new EnabledScope(state.OwnEnabled && state.Editable))
             {
                 // Decorator rows sit in this list, before the block, and the recorded block covers them (DecoratorLane).
                 Rect covered = default;
                 bool hasCovered = lane != null && lane.DrawAbove(node, out covered);
+                float start = 0f;
+                int fractionFrame = repaint ? FractionalLayout.EnterBlock(out start) : 0;
                 using (NodeBlock block = NodeBlock.Begin())
                 {
                     if (repaint)
@@ -63,7 +68,8 @@ namespace PD.QuetzInspector.Editor.Drawing
                     if (repaint)
                     {
                         Rect rect = QuetzLayout.Override(block.Rect);
-                        state.LastDrawnRect = hasCovered ? DecoratorLane.Union(covered, rect) : rect;
+                        float own = FractionalLayout.ExitBlock(fractionFrame);
+                        state.LastDrawnRect = FractionalLayout.Recorded(hasCovered ? DecoratorLane.Union(covered, rect) : rect, rect, start, own);
                         state.DrawCount++;
                         if (!Mathf.Approximately(state.LastBlockWidth, rect.width))
                         {

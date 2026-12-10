@@ -149,7 +149,7 @@ they work once Odin is gone. Their menu entries are under **Tools ▸ Quetz**:
 |---|---|
 | Golden Master ▸ Dump Quetz (Whole Project) | Draws every object the Odin dump would record, with Quetz, and writes the same records |
 | Golden Master ▸ Dump Quetz (Selected Assets) | The same for the selected assets, prefabs, scenes or folders, without type defaults |
-| Golden Master ▸ Compare Odin and Quetz Dumps... | The tolerant compare below, over every entry (scope `all`), with a report |
+| Golden Master ▸ Compare Odin and Quetz Dumps... | The tolerant compare below, over every entry (scope `all`, phase 3, without an oracle), with a report |
 | Inspect All | Draws every activated object and reports anything that drawing must not do |
 
 ### Quetz dump
@@ -186,11 +186,17 @@ drawing stored:
 - **Drawn.** A node counts as drawn once a Repaint drew it.
   - A member hidden by a condition counts as drawn: it is recorded with a zero rect, `visible` false and no children.
   - A group none of whose members is visible is not recorded.
-  - The children of a node that was never drawn are not visited.
+  - The children of a node that was never drawn are not visited. The `x` and `y` of a `MinMaxSlider` member are never
+    drawn, so never recorded, as in Odin.
+- **Rects** follow Odin's rule for rows of fractional height: a block spans from the rounded exact start of its first
+  row to the rounded exact end of its last ([Decisions.md, L11](Decisions.md#l11)). A `BoxGroup` records its box, a
+  `TitleGroup` its title row and members, a `ButtonGroup` its row, and each grouped button its cell; a hidden grouped
+  button records a zero rect.
 - **Position.** `siblingIndex` counts every member of the parent, drawn or not. A group node sits at the depth of its
   owner's other children and counts as an ancestor of its members.
 - **Labels.** `labelSource` is `drawn` for visible members and components, and `cached` for hidden members, groups and
-  methods.
+  methods. A Unity-object member that `AssetSelector` draws records `label` `""` and `labelHidden` true while its
+  label is drawn, as Odin records it ([Decisions.md, Q18](Decisions.md#q18)).
 - **`enabled` and `guiEnabled`.**
   - `enabled` is Odin's flag: the member's own `EnableIf` and `DisableIf` only. Odin also writes true under `ReadOnly`,
     inside a disabled composite and on a get-only property, so the compare ignores it.
@@ -213,18 +219,51 @@ drawing stored:
   drawers.
 - `managedType`, `targetManagedTypes`, `targetCounts` and `listCount` are written for `managedRef` and `list` records
   as Odin writes them. `value` is information only.
+- `messages` holds the member's drawn messages ([Messages](#messages)).
+
+### Messages
+
+The dumps cannot show a message's text, so the Quetz recorder adds a field of its own, and the compare checks it
+against a hand-kept oracle.
+
+- **The `messages` field** is a string array on every record: one `<kind>|<Severity>|<text>` entry per message, in drawn
+  order, for a drawn visible record, and `[]` otherwise. `kind` is `info` (an `InfoBox`), `validation` or `fault` (a text
+  Quetz could not evaluate, [Decisions.md, K3](Decisions.md#k3)); `Severity` is `None`, `Info`, `Warning` or `Error`; the
+  text is verbatim, with JSON's `\n` for a line break. The Odin bridge writes `[]`. The field is additive, so the schema
+  stays 1, and the compare ignores it outside the oracle check.
+- **The oracle** (`-gmMessages <tsv>`) is a UTF-8 TSV with `#` comments, made of `cover` lines and rows:
+
+  ```
+  cover<TAB><entry glob>
+  <entry glob><TAB><default|expanded|*><TAB><path><TAB><ordinal><TAB><kind><TAB><Severity><TAB><text><TAB><source>
+  ```
+
+  Entry globs follow the allowlist's. A text writes `\n`, `\t` and `\\` for a line break, a tab and a backslash. `source`
+  names where the text was read: a `Q` answer, `FIXTURE`, `ODIN (<picture>)`, or `D5` for Quetz's departure on a pair.
+- **The check.** The covered entries are the Quetz entries a `cover` glob matches. For each covered entry, pass and
+  record, the recorded messages must equal that record's rows in ordinal order, a pass `*` row counting for both passes.
+  A record without rows must record none, and a row whose record is missing or not drawn is a mismatch. Mismatches are
+  counted per entry, pass and path. A row that no covered entry and pass used is reported as stale.
+- **Report.** A Messages section, in both the `.md` and the `.json`, gives the covered entries, the records with
+  messages, the rows, the mismatches (the first 20 listed) and the stale rows.
 
 ### Tolerant compare
 
 ```
-Unity [-batchmode -nographics] -projectPath <project> -executeMethod PD.QuetzInspector.Editor.Diagnostics.GoldenMasterDiff.RunFromCommandLine -gmOdin <file> -gmQuetz <file> [-gmScope gate|fixtures|all] [-gmAllow <tsv>] [-gmExpect <txt>] [-gmReport <stem>] [-gmModelOnly] [-gmQuit]
+Unity [-batchmode -nographics] -projectPath <project> -executeMethod PD.QuetzInspector.Editor.Diagnostics.GoldenMasterDiff.RunFromCommandLine -gmOdin <file> -gmQuetz <file> [-gmScope gate|fixtures|all] [-gmPhase 2|3] [-gmAllow <tsv>] [-gmExpect <txt>] [-gmMessages <tsv>] [-gmReport <stem>] [-gmModelOnly] [-gmQuit]
 ```
 
 It runs inside the project whose dumps it reads, because the census rule and the editor mapping look at that project's
 types. Batch mode is fine. Paths are taken relative to the project root. The exit code is 0 for PASS, 1 for FAIL and 2
 when the compare could not start. The report is `<stem>.md` for people and `<stem>.json` for machines, by default
-`Library/QuetzInspector/GoldenMaster/diff-<Quetz file name>`. `-gmScope` defaults to `gate`, and `-gmModelOnly` leaves
-geometry out.
+`Library/QuetzInspector/GoldenMaster/diff-<Quetz file name>`. `-gmScope` defaults to `gate`, `-gmPhase` to 3, and
+`-gmModelOnly` leaves geometry out.
+
+- **Inputs.** The allowlist, the oracle and the expect file are UTF-8 with or without a byte order mark; a byte that is
+  not UTF-8 reads as U+FFFD. Every input is read before anything is compared. An input that cannot be read is exit 2,
+  "could not start", never a FAIL: a missing or unreadable allowlist, oracle or expect file, and a dump that is
+  truncated, corrupt, empty or without a header record, or that holds a line naming a record kind that does not parse as
+  that record. A line that names no record kind is skipped. A report that cannot be written is exit 2 as well.
 
 - **Header.** `schema`, `inspectorWidth`, `unity` and `scope` must be equal. `commit`, `branch` and
   `workingTreeDirty` are reported. `tool`, `toolVersion`, `settings`, `generatedUtc` and `project` are ignored.
@@ -246,8 +285,8 @@ geometry out.
     `managedType`, `label`, `labelHidden`, `visible`, `valueState`, `prefabOverride` and `expanded`.
   - **`attributes`** are compared as a set, restricted to the 40 attributes of the API and `Header`, `Space`, `Range`,
     `Min`, `TextArea`, `Multiline`, `Tooltip`, `ColorUsage`, `GradientUsage`, `Delayed` and `InspectorName`.
-  - **Ignored:** `labelSource`, `value`, `enabled`, `guiEnabled`, the `list*` fields, `targetManagedTypes` and
-    `targetCounts`.
+  - **Ignored:** `labelSource`, `value`, `enabled`, `guiEnabled`, the `list*` fields, `targetManagedTypes`,
+    `targetCounts`, and `messages`, which only the oracle checks ([Messages](#messages)).
 - **Built-in rules,** each counted in the report:
   - the `editorType` mapping above;
   - `expanded` is not compared on a record with no child record in either dump;
@@ -259,30 +298,35 @@ geometry out.
     two-decimal values the dumps hold.
   - The relative `y` is measured from the bottom of the previous visible drawn sibling under the same parent record, or
     from the parent's `y` when there is none. The first difference in absolute `y` per entry is reported as well.
-- **Drawing that arrives later.** Some attributes are drawn by drawers Quetz does not have yet: `InfoBox`, `Required`,
-  `ValidateInput`, `MinValue`, `MaxValue`, `MinMaxSlider`, `AssetsOnly`, `Title`, `TitleGroup`, `BoxGroup`,
-  `VerticalGroup`, `ButtonGroup`, `EnumToggleButtons`, `ValueDropdown`, `AssetSelector`, `PreviewField`,
-  `MultiLineProperty`, `SuffixLabel` and `LabelWidth`.
+- **Phases.** `-gmPhase 3`, the default, compares everything above. `-gmPhase 2` is the compatibility mode of the
+  inspector core, for regression runs only. It treats the attributes drawn since the attribute drawers as drawing that
+  arrives later: `InfoBox`, `Required`, `ValidateInput`, `MinValue`, `MaxValue`, `MinMaxSlider`, `AssetsOnly`, `Title`,
+  `TitleGroup`, `BoxGroup`, `VerticalGroup`, `ButtonGroup`, `EnumToggleButtons`, `ValueDropdown`, `AssetSelector`,
+  `PreviewField`, `MultiLineProperty`, `SuffixLabel` and `LabelWidth`.
   - At the first geometry difference, in Odin's order, on a record that carries one of them or sits below one, or
     below a `Vertical`, `Box`, `Button` or `Title` group, geometry comparison stops for the rest of that pass. The entry
     is then `modelOnly`.
   - Records below `MinMaxSlider`, `EnumToggleButtons`, `ValueDropdown`, `AssetSelector`, `PreviewField` or
     `MultiLineProperty` are not checked for missing or extra records.
   - The model is always compared.
+
+  In phase 3 no attribute stops the geometry comparison and no subtree is exempt from missing and extra records.
 - **Entry status.** `exact` (no difference), `modelOnly`, `allowed` (only allowlisted differences) or `failed`.
 - **Allowlist** (`-gmAllow`). A UTF-8 TSV with `#` comments and one rule per line:
   `reason <TAB> entry glob <TAB> pass <TAB> path glob <TAB> field <TAB> note`.
-  - `reason` names who owns the difference: `A1`–`A6` and `D1`–`D10` from [Decisions.md](Decisions.md), a `Q` id,
-    `P3`, `P4` or `P6` for drawing that a later phase delivers, and `QUETZ` or `FIX` for a difference Quetz owns: a
-    deliberate one, or a defect still to fix.
+  - `reason` names who owns the difference: `A1`–`A6` and `D1`–`D16` from [Decisions.md](Decisions.md), a `Q` id,
+    `P4` or `P6` for drawing that a later phase delivers, and `QUETZ` or `FIX` for a difference Quetz owns: a
+    deliberate one, or a defect still to fix. `P3` is accepted in phase 2 only; from phase 3 on a `P3` row is an error,
+    because nothing is left for the attribute drawers to draw.
   - The entry glob matches a key or a type, the pass is `default`, `expanded` or `*`, and globs follow Python's
     `fnmatch`.
   - `field` is a compared field, `geometry` (x, y, width, height), `missing`, `extra`, `entry` (a missing or extra
     entry), `dirtied`, `census` (the entry glob names the type) or `*`.
   - An allowed difference is counted as allowed, not as a match. A rule that matched nothing is reported as stale.
 - **Expect file** (`-gmExpect`). Lines `name value`: `gateEntries`, `exact`, `modelOnly`, `allowed`, `quetzDirtied`,
-  and `modelOnlyKey <key>` as often as needed. The verdict is PASS when every expectation holds and there is no failed
-  entry, no missing or extra entry outside the allowlist, no header mismatch and no failed census rule.
+  `messageEntries` and `messageMismatches` (checked only with an oracle), and `modelOnlyKey <key>` as often as needed.
+  The verdict is PASS when every expectation holds and there is no failed entry, no missing or extra entry outside the
+  allowlist, no header mismatch, no failed census rule and, with an oracle, no message mismatch.
 - **Census.** The census type sets are compared.
   - A type in Odin's census that Quetz neither has in its census nor draws is reported when it is not in the project,
     or when its script is untracked by git or lives under `Assets/Plugins/`, `Assets/ThirdParty/` or `Packages/`.
@@ -533,7 +577,34 @@ The parity fixtures were compared against a fresh Odin dump of the same fixtures
 
 - 25 entries: 14 exact, 2 on the model only (a message height), and 9 allowed: the 3 heals of
   [Decisions.md, Q28](Decisions.md#q28), 4 entries whose `AssetSelector` member Odin draws without a label, and 2
-  whose `[TextArea]` Odin draws with its own drawer. The last two kinds are `P3` rows: their drawers come later.
+  whose `[TextArea]` Odin draws with its own drawer. The last two kinds were `P3` rows, closed by the attribute drawers
+  below.
 - The `[DisableQuetzInspector]` fixture is missing in Quetz by design and is allowlisted with `QUETZ`.
 - `guiEnabled` matched the expected GUI state on all 2,371 visible records.
 - Inspect All found only the 3 expected heals.
+
+## The attribute drawers against Odin (Unity 6000.3.20f1 and 2022.3.62f2, 2026-12-10)
+
+With messages, validation, the attribute drawers and the remaining groups in place, every comparison ran in phase 3,
+in the C# compare and in the second implementation kept outside the package, which agreed on every entry of every lane.
+Fresh Quetz dumps of each lane matched the previous ones line for line.
+
+- **First production project** (Odin removed, as above). The gate holds 521 entries: all 521 exact, none on the model
+  only, none allowed, an empty allowlist and 0 dirtied. Inspect All was clean again, with the same counts.
+- **Parity fixtures on 6000.3.** Four collection-free fixture types joined the fixtures: attributes, groups, a healing
+  drawer over an `AssetSelector`, and edge cases where Quetz departs from Odin. Against a fresh Odin dump of the same
+  fixtures, 41 entries: 34 exact, none on the model only, and 7 allowed: the 3 heals of
+  [Decisions.md, Q28](Decisions.md#q28), and the 4 edge-case entries, whose rows name departures D5, D13, D14 and D16.
+  No `P3` row is left. The oracle covers 14 entries and checks 460 records with messages against 263 rows: no mismatch
+  and no stale row. `guiEnabled` matched on all 4,259 visible records, and Inspect All found only the 3 heals.
+- **Parity fixtures on 2022.3**, a report: 34 exact and 7 allowed, the oracle without a mismatch. One allowlist row
+  exists for 2022.3 only: there Odin applies the first column's `MarginLeft` as space, so its `HorizontalGroup` row
+  passes no left margin out and sits at 18/425, while Quetz ignores the margins (D14) and insets the row to 21/422.
+- **Two more production projects**, reports. In the second project above, 979 of 1291 entries are in the gate: 978
+  exact and 1 failed, on the value state of an `AnimationCurve` field of a type default (Odin `none`, Quetz
+  `nullReference`), which a later phase owns. In a fourth project, 73 of 129 entries are in the gate: 69 exact and 4
+  allowed under D13.
+- **Fix lists.** The differences of each report are grouped into classes by type, path with indices folded, field and
+  the change from Odin to Quetz, and every class gets an owner: an accepted departure, the phase that draws what differs
+  (collections, managed references and inline editors wait for Quetz's own drawers), or a defect to fix. Every class
+  of every report had an owner, and none was a defect of the attribute drawers.

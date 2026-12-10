@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using PD.QuetzInspector.Editor.Diagnostics;
 using PD.QuetzInspector.Editor.State;
+using PD.QuetzInspector.Editor.State.Messages;
+using PD.QuetzInspector.Editor.Values;
 using UnityEditor;
 using UnityEngine;
 
@@ -92,7 +94,12 @@ namespace PD.QuetzInspector.Editor.Tree
             NodeClassifier.Classify(node);
             node.Conditions = ConditionSet.For(entry);
             LabelRules.ApplyMember(entry, property != null ? property.displayName : entry.NiceName, node.State.Label, out bool hidden);
+            LabelRules.CreateSlots(node);
             node.State.LabelHidden = hidden;
+            node.RecordsLabelHidden = NodeClassifier.DrawsAssetSelector(node);
+            node.DropdownGetter = NodeClassifier.DropdownGetter(node);
+            node.Clamp = ClampRule.For(node);
+            node.MessageSources = MessageSet.For(node);
             return node;
         }
 

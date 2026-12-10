@@ -8,9 +8,11 @@ using PD.QuetzInspector.Editor.Unity;
 namespace PD.QuetzInspector.Editor.Drawing
 {
     /// <summary>
-    /// Builds a node's drawer chain, outside in: the decorator lane when the node has decorators Quetz draws; one link per
-    /// project attribute drawer, in the declaration order of the node's attributes (lane 3); the project value drawer for the declared
-    /// type (lane 5), whose CallNextDrawer lands in the structural terminal of the node's kind (lane 6). No empty links.
+    /// Builds a node's drawer chain, outside in: the decorator lane when the node has decorators or Titles Quetz draws (lane 1, above the
+    /// block); LabelWidth (outermost inside the block); the message lane when the node has message sources (lane 2); one link per project
+    /// attribute drawer, in the declaration order of the node's attributes (lane 3); SuffixLabel (lane 4); the project value drawer for the
+    /// declared type (lane 5), whose CallNextDrawer lands in an attribute terminal (AttributeTerminals) or the structural terminal of the
+    /// node's kind (lane 6). No empty links.
     /// </summary>
     internal static class DrawerChainFactory
     {
@@ -24,7 +26,10 @@ namespace PD.QuetzInspector.Editor.Drawing
         private static readonly TerminalLink reflected = new TerminalLink(ReflectedValueDrawer.Draw);
         private static readonly TerminalLink button = new TerminalLink(ButtonDrawer.Draw);
         private static readonly TerminalLink horizontal = new TerminalLink(HorizontalGroupDrawer.Draw);
-        private static readonly TerminalLink interimGroup = new TerminalLink(InterimGroupDrawer.Draw);
+        private static readonly TerminalLink vertical = new TerminalLink(VerticalGroupDrawer.Draw);
+        private static readonly TerminalLink box = new TerminalLink(BoxGroupDrawer.Draw);
+        private static readonly TerminalLink buttonGroup = new TerminalLink(ButtonGroupDrawer.Draw);
+        private static readonly TerminalLink titleGroup = new TerminalLink(TitleGroupDrawer.Draw);
 
         public static DrawerLink Build(QuetzProperty node)
         {
@@ -34,35 +39,49 @@ namespace PD.QuetzInspector.Editor.Drawing
                 node.UnityDrawer = UnityInternals.GetDrawerInfo(node.SerializedProperty);
             }
 
-            DrawerLink head = Terminal(node);
-            List<UserDrawerLink> user = UserLanes(node);
-            if (user != null)
+            DrawerLink structural = Terminal(node);
+            DrawerLink head = AttributeTerminals.Pick(node, structural) ?? structural;
+            List<UserDrawerLink> attributeDrawers = UserLanes(node, out UserDrawerLink valueDrawer);
+            head = Prepend(valueDrawer, head);
+            head = Prepend(SuffixLabelLink.Create(node), head);
+            if (attributeDrawers != null)
             {
-                for (int i = user.Count - 1; i >= 0; i--)
+                for (int i = attributeDrawers.Count - 1; i >= 0; i--)
                 {
-                    user[i].Next = head;
-                    head = user[i];
+                    head = Prepend(attributeDrawers[i], head);
                 }
 
-                foreach (UserDrawerLink link in user)
+                foreach (UserDrawerLink link in attributeDrawers)
                 {
                     link.Setup(node);
                 }
             }
 
-            DecoratorLane decorators = DecoratorLane.Create(node, UnityDrawsDecorators(node));
-            if (decorators == null)
+            valueDrawer?.Setup(node);
+            head = Prepend(MessageLane.Create(node), head);
+            head = Prepend(LabelWidthLink.Create(node), head);
+            return Prepend(DecoratorLane.Create(node, UnityDrawsDecorators(node)), head);
+        }
+
+        /// <summary><paramref name="link"/> in front of <paramref name="head"/>, or <paramref name="head"/> when there is no link.</summary>
+        private static DrawerLink Prepend(DrawerLink link, DrawerLink head)
+        {
+            if (link == null)
             {
                 return head;
             }
 
-            decorators.Next = head;
-            return decorators;
+            link.Next = head;
+            return link;
         }
 
-        /// <summary>Lanes 3 and 5: the project drawers that accept the node, attribute drawers first; null when there are none.</summary>
-        private static List<UserDrawerLink> UserLanes(QuetzProperty node)
+        /// <summary>
+        /// Lanes 3 and 5: the project drawers that accept the node, attribute drawers in declaration order (null when there are none) and the
+        /// value drawer for the declared type.
+        /// </summary>
+        private static List<UserDrawerLink> UserLanes(QuetzProperty node, out UserDrawerLink valueLink)
         {
+            valueLink = null;
             if (node.Member == null || node.Kind == PropertyKind.Group || node.IsComponent || DrawerCatalog.Drawers.Count == 0)
             {
                 return null;
@@ -91,7 +110,7 @@ namespace PD.QuetzInspector.Editor.Drawing
                 Type valueDrawer = DrawerCatalog.FindValueDrawer(valueType);
                 if (valueDrawer != null)
                 {
-                    Add(ref links, UserDrawerLink.TryCreate(node, valueDrawer));
+                    valueLink = UserDrawerLink.TryCreate(node, valueDrawer);
                 }
             }
 
@@ -123,16 +142,20 @@ namespace PD.QuetzInspector.Editor.Drawing
             }
         }
 
-        /// <summary>A HorizontalGroup lays out its columns from its block width of the previous Repaint (GUILayout has none during Layout).</summary>
+        /// <summary>
+        /// A HorizontalGroup lays out its columns, EnumToggleButtons its rows and Odin's TextArea its line count from the block width of the
+        /// previous Repaint (GUILayout has none during Layout).
+        /// </summary>
         public static bool UsesBlockWidth(QuetzProperty node)
         {
-            return node.Kind == PropertyKind.Group && node.Group is HorizontalGroupAttribute;
+            return node.Kind == PropertyKind.Group ? node.Group is HorizontalGroupAttribute : AttributeTerminals.UsesBlockWidth(node);
         }
 
         /// <summary>
-        /// The top margin the node's first row starts with: 2 for field-like rows, 0 for a node whose first reservation is zero-margin (a
-        /// decorator row, a button, a [Min] row, a group, an inline host with a label). A decorator row of Unity's other decorators absorbs
-        /// it, so the row and the block below it are as high as the decorator and the block.
+        /// The top margin the node's first row starts with: 2 for field-like rows, attribute terminals' rows and message boxes, 0 for a node whose
+        /// first reservation is zero-margin (a decorator or Title row, a button, a [Min] row, a Horizontal, Box or Title group, a Button group
+        /// with its row, an inline host with a label); a VerticalGroup's (and a Button group's without a visible button) is its first member's.
+        /// A decorator row of Unity's other decorators absorbs it, so the row and the block below it are as high as the decorator and the block.
         /// </summary>
         public static float LeadingTopMargin(QuetzProperty node, bool belowDecorators = false)
         {
@@ -141,12 +164,19 @@ namespace PD.QuetzInspector.Editor.Drawing
                 return 0f;
             }
 
+            if (node.State.Messages.Count > 0)
+            {
+                // The first message box row has field margins (Decisions.md Q05).
+                return 2f;
+            }
+
             switch (node.Kind)
             {
                 case PropertyKind.Method:
                     return 0f;
                 case PropertyKind.Group:
-                    if (node.Group is HorizontalGroupAttribute)
+                    if (node.Group is HorizontalGroupAttribute || node.Group is BoxGroupAttribute || node.Group is TitleGroupAttribute ||
+                        node.Group is ButtonGroupAttribute && ButtonGroupDrawer.HasButtonRow(node))
                     {
                         return 0f;
                     }
@@ -196,7 +226,19 @@ namespace PD.QuetzInspector.Editor.Drawing
                 case PropertyKind.Method:
                     return button;
                 case PropertyKind.Group:
-                    return node.Group is HorizontalGroupAttribute ? horizontal : interimGroup;
+                    switch (node.Group)
+                    {
+                        case HorizontalGroupAttribute _:
+                            return horizontal;
+                        case BoxGroupAttribute _:
+                            return box;
+                        case ButtonGroupAttribute _:
+                            return buttonGroup;
+                        case TitleGroupAttribute _:
+                            return titleGroup;
+                        default:
+                            return vertical;
+                    }
                 default:
                     return unity;
             }

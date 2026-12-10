@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ddaa15ca9d934d96bff86d79ad385c9f, type: 3}
+  m_Name: QuetzHealedReferenceFixtureB
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzHealedReferenceFixture
+  healthy:
+    assetGuid: 
+    assetPath: 
+  missing:
+    assetGuid: 0123456789abcdef0123456789abcdef
+    assetPath: 
+  watched: 0

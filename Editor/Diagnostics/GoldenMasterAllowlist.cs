@@ -29,15 +29,20 @@ namespace PD.QuetzInspector.Editor.Diagnostics
     /// </summary>
     internal sealed class GoldenMasterAllowlist
     {
-        private static readonly Regex ReasonPattern = new Regex("^(A[1-6]|D([1-9]|10)|Q[0-9]{2}|P3|P4|P6|QUETZ|FIX)$", RegexOptions.CultureInvariant);
+        private static readonly Regex ReasonPattern = new Regex("^(A[1-6]|D([1-9]|1[0-6])|Q[0-9]{2}|P3|P4|P6|QUETZ|FIX)$", RegexOptions.CultureInvariant);
+
+        private int phase = GoldenMasterDiffOptions.DefaultPhase;
 
         public readonly List<GoldenMasterAllowRule> Rules = new List<GoldenMasterAllowRule>();
         public readonly List<string> Errors = new List<string>();
 
-        /// <summary>An empty allowlist for a null or empty path; otherwise the parsed file, with every bad line in <see cref="Errors"/>.</summary>
-        public static GoldenMasterAllowlist Load(string path)
+        /// <summary>
+        /// An empty allowlist for a null or empty path; otherwise the parsed file, with every bad line in <see cref="Errors"/>. From phase 3 on
+        /// a P3 row is an error: nothing is left for a later phase to draw.
+        /// </summary>
+        public static GoldenMasterAllowlist Load(string path, int phase)
         {
-            GoldenMasterAllowlist allowlist = new GoldenMasterAllowlist();
+            GoldenMasterAllowlist allowlist = new GoldenMasterAllowlist { phase = phase };
             if (string.IsNullOrEmpty(path))
             {
                 return allowlist;
@@ -171,6 +176,12 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             if (!ReasonPattern.IsMatch(reason))
             {
                 Errors.Add($"line {lineText}: bad reason '{reason}'");
+                return;
+            }
+
+            if (reason == "P3" && phase >= 3)
+            {
+                Errors.Add($"line {lineText}: no P3 rows from Phase 3 on");
                 return;
             }
 

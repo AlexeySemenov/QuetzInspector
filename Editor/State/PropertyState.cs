@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PD.QuetzInspector.Editor.Resolvers;
+using PD.QuetzInspector.Editor.State.Messages;
 using PD.QuetzInspector.Editor.Tree;
 using PD.QuetzInspector.Editor.Utilities;
 using UnityEditor;
@@ -51,6 +52,9 @@ namespace PD.QuetzInspector.Editor.State
         /// <summary>The block width of the previous Repaint: GUILayout has no width during Layout, when a HorizontalGroup lays out its columns.</summary>
         public float LastBlockWidth;
 
+        /// <summary>The node's messages of this frame (Decisions.md Q05), refilled on every Layout; nothing is cached across Layouts.</summary>
+        public readonly MessageBuffer Messages = new MessageBuffer();
+
         private static readonly GuardedEquals guardedEquals = new GuardedEquals();
 
         // The node's root type and path never change, and Layout reads the store for every reachable node.
@@ -83,6 +87,39 @@ namespace PD.QuetzInspector.Editor.State
 
             IsMixed = ComputeMixed(node);
             Expanded = ReadExpanded(node);
+            if (node.LabelSlot != null || node.TooltipSlot != null)
+            {
+                RefreshLabel(node);
+            }
+
+            if (Visible && node.Texts != null)
+            {
+                // Title and SuffixLabel texts are drawn only on a visible member.
+                PropertyPathWalker.TryGetParent(node, 0, out object parent);
+                node.Texts.Refresh(parent);
+            }
+
+            Messages.Clear();
+            if (Visible && Fault == null && node.MessageSources != null)
+            {
+                // Every source, every Layout, no cached result and no write (Decisions.md Q06). A getter fault draws its error box instead.
+                node.MessageSources.Collect(node, Messages);
+            }
+        }
+
+        /// <summary>A "$" or "@" LabelText or PropertyTooltip, on the first target's parent; a fault keeps the text the node had.</summary>
+        private void RefreshLabel(QuetzProperty node)
+        {
+            PropertyPathWalker.TryGetParent(node, 0, out object parent);
+            if (node.LabelSlot != null && !LabelHidden && node.LabelSlot.TryEvaluate(parent, out string text, out _) && !string.Equals(Label.text, text, StringComparison.Ordinal))
+            {
+                Label.text = text;
+            }
+
+            if (node.TooltipSlot != null && node.TooltipSlot.TryEvaluate(parent, out string tooltip, out _) && !string.Equals(Label.tooltip, tooltip, StringComparison.Ordinal))
+            {
+                Label.tooltip = tooltip;
+            }
         }
 
         public static string ExpansionKey(QuetzProperty node)
