@@ -1,0 +1,188 @@
+#!/bin/sh
+# quetz-odin-guard 1
+#
+# Pre-commit guard of the Quetz Inspector migration (com.pd.quetzinspector, Tools~/guard/pre-commit).
+# It keeps Odin Inspector out of a Unity project in this repository once the project uses Quetz Inspector:
+# it is active only for projects whose staged Packages/manifest.json (at the repository root or one folder
+# down) lists com.pd.quetzinspector, so branches still on Odin commit as before.
+#
+# Rejected: staged added lines that mention Sirenix (any case) or an ODIN_ symbol, and staged new, copied
+# or moved files whose path names Sirenix, "Odin Inspector" or "Odin Validator". Paths matched by a glob in
+# .githooks/quetz-odin-traces.allow (<glob><TAB><reason> per line, '#' comments) are skipped.
+#
+# Activate once per clone:  git config core.hooksPath .githooks
+# Bypass for one commit:    git commit --no-verify
+# A merge that commits without conflicts runs pre-merge-commit, not this hook; a .githooks/pre-merge-commit
+# that runs this file ('exec "$(dirname "$0")/pre-commit"') guards those merges too.
+#
+# POSIX sh only: it runs in Git for Windows' sh, macOS and Linux.
+
+LC_ALL=C
+export LC_ALL
+
+package='"com.pd.quetzinspector"'
+allow_file='.githooks/quetz-odin-traces.allow'
+
+top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+cd "$top" || exit 0
+
+tab=$(printf '\t')
+cr=$(printf '\r')
+
+# The staged version of a file, else the one in the work tree.
+read_staged() {
+    if git cat-file -e ":$1" 2>/dev/null; then
+        git cat-file blob ":$1"
+    elif [ -f "$1" ]; then
+        cat "$1"
+    fi
+}
+
+# The projects that use Quetz Inspector: their folders (empty for the root) become pathspecs.
+set --
+active=''
+manifests=$(git -c core.quotepath=off ls-files -- 'Packages/manifest.json' '*/Packages/manifest.json')
+while IFS= read -r manifest; do
+    case $manifest in
+        '') continue ;;
+        */*/Packages/manifest.json) continue ;;
+    esac
+    if read_staged "$manifest" | grep -q -F "$package"; then
+        dir=${manifest%Packages/manifest.json}
+        if [ -z "$dir" ]; then
+            set -- "$@" '.'
+            active="$active (repository root)"
+        else
+            set -- "$@" "$dir"
+            active="$active $dir"
+        fi
+    fi
+done <<EOF
+$manifests
+EOF
+
+[ $# -gt 0 ] || exit 0
+
+allow_globs=$(read_staged "$allow_file")
+
+is_allowed() {
+    case $1 in
+        .githooks/pre-commit|"$allow_file") return 0 ;;
+    esac
+    [ -n "$allow_globs" ] || return 1
+    while IFS= read -r line; do
+        line=${line%"$cr"}
+        case $line in
+            ''|'#'*) continue ;;
+        esac
+        glob=${line%%"$tab"*}
+        glob=${glob#./}
+        case $glob in
+            '') continue ;;
+            */) glob="$glob*" ;;
+        esac
+        # shellcheck disable=SC2254
+        case $1 in
+            $glob) return 0 ;;
+        esac
+    done <<EOF
+$allow_globs
+EOF
+    return 1
+}
+
+if git rev-parse --verify -q HEAD >/dev/null 2>&1; then
+    against=HEAD
+else
+    # The first commit compares against the empty tree.
+    against=$(git hash-object -t tree /dev/null)
+fi
+
+found=0
+report=''
+
+new_files=$(git -c core.quotepath=off diff --cached --no-renames --name-only --diff-filter=ACR "$against" -- "$@")
+while IFS= read -r path; do
+    case $path in
+        '') continue ;;
+        *[Ss][Ii][Rr][Ee][Nn][Ii][Xx]*|*'Odin Inspector'*|*'Odin Validator'*) ;;
+        *) continue ;;
+    esac
+    is_allowed "$path" && continue
+    found=$((found + 1))
+    report="$report
+  $path: new file whose path names Sirenix or Odin"
+done <<EOF
+$new_files
+EOF
+
+# Added lines as "path<TAB>line<TAB>text"; the hunk counts tell header lines from content.
+added=$(git -c core.quotepath=off diff --cached -U0 --no-renames --src-prefix=a/ --dst-prefix=b/ --no-color --no-ext-diff --no-textconv --diff-filter=d "$against" -- "$@" | awk '
+    function count(field,    parts, n) {
+        n = split(substr(field, 2), parts, ",")
+        return n > 1 ? parts[2] + 0 : 1
+    }
+    function start(field,    parts) {
+        split(substr(field, 2), parts, ",")
+        return parts[1] + 0
+    }
+    /^diff --git / { old_left = 0; new_left = 0; next }
+    old_left + new_left > 0 {
+        first = substr($0, 1, 1)
+        if (first == "-") { old_left--; next }
+        if (first == "+") {
+            new_left--
+            text = substr($0, 2)
+            if (text ~ /[Ss][Ii][Rr][Ee][Nn][Ii][Xx]/ || text ~ /^ODIN_/ || text ~ /[^A-Za-z]ODIN_/) {
+                print file "\t" line "\t" text
+            }
+            line++
+            next
+        }
+        if (first == "\\") { next }
+    }
+    /^\+\+\+ / {
+        file = substr($0, 5)
+        sub(/\t$/, "", file)
+        if (substr(file, 1, 2) == "b/") { file = substr(file, 3) }
+        next
+    }
+    /^@@ / {
+        old_left = count($2)
+        new_left = count($3)
+        line = start($3)
+        next
+    }
+')
+
+while IFS= read -r record; do
+    [ -n "$record" ] || continue
+    path=${record%%"$tab"*}
+    rest=${record#*"$tab"}
+    number=${rest%%"$tab"*}
+    text=${rest#*"$tab"}
+    is_allowed "$path" && continue
+    found=$((found + 1))
+    text=$(printf '%s' "$text" | sed -e 's/^[[:space:]]*//' | cut -c1-160)
+    report="$report
+  $path:$number: $text"
+done <<EOF
+$added
+EOF
+
+[ "$found" -eq 0 ] && exit 0
+
+{
+    echo "Commit rejected: the staged change brings Odin Inspector back into a project that uses Quetz Inspector"
+    echo "(com.pd.quetzinspector in Packages/manifest.json:$active)."
+    printf '%s\n' "$report"
+    echo
+    echo "Migrate the change before committing it:"
+    echo "  using Sirenix.OdinInspector;          ->  using PD.QuetzInspector;"
+    echo "  using Sirenix.OdinInspector.Editor;   ->  using PD.QuetzInspector.Editor;"
+    echo "  keep only the branch without Odin of every #if ODIN_..., and never add Assets/Plugins/Sirenix or ODIN_ defines."
+    echo "  A merge from a branch still on Odin: run Tools > Quetz > Migrate from Odin (Analyze, Code transfer) on the result."
+    echo "A file that may keep the mention goes into $allow_file as <glob><TAB><reason>, staged with the change."
+    echo "To commit anyway: git commit --no-verify"
+} >&2
+exit 1
