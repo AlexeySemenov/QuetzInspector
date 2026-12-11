@@ -1,0 +1,289 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 746c1230da1e4936b0566a5e9df88180, type: 3}
+  m_Name: QuetzListFixtureB
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzListFixture
+  headedFirst: 0100000002000000
+  showRows: 1
+  lockRows: 0
+  pagedItems:
+  - Id: Item_1
+    amount: 0
+  - Id: Item_2
+    amount: 1
+  - Id: Item_3
+    amount: 2
+  - Id: Item_4
+    amount: 3
+  - Id: Item_5
+    amount: 4
+  - Id: Item_6
+    amount: 5
+  - Id: Item_7
+    amount: 6
+  - Id: Item_8
+    amount: 7
+  - Id: Item_9
+    amount: 8
+  - Id: Item_10
+    amount: 9
+  - Id: Item_11
+    amount: 10
+  - Id: Item_12
+    amount: 11
+  overDefaultPage:
+  - Id: Item_1
+    amount: 0
+  - Id: Item_2
+    amount: 1
+  - Id: Item_3
+    amount: 2
+  - Id: Item_4
+    amount: 3
+  - Id: Item_5
+    amount: 4
+  - Id: Item_6
+    amount: 5
+  - Id: Item_7
+    amount: 6
+  - Id: Item_8
+    amount: 7
+  - Id: Item_9
+    amount: 8
+  - Id: Item_10
+    amount: 9
+  - Id: Item_11
+    amount: 10
+  - Id: Item_12
+    amount: 11
+  - Id: Item_13
+    amount: 12
+  - Id: Item_14
+    amount: 13
+  - Id: Item_15
+    amount: 14
+  - Id: Item_16
+    amount: 15
+  - Id: Item_17
+    amount: 16
+  longUnpaged:
+  - Id: Item_1
+    amount: 0
+  - Id: Item_2
+    amount: 1
+  - Id: Item_3
+    amount: 2
+  - Id: Item_4
+    amount: 3
+  - Id: Item_5
+    amount: 4
+  - Id: Item_6
+    amount: 5
+  - Id: Item_7
+    amount: 6
+  - Id: Item_8
+    amount: 7
+  - Id: Item_9
+    amount: 8
+  - Id: Item_10
+    amount: 9
+  - Id: Item_11
+    amount: 10
+  - Id: Item_12
+    amount: 11
+  - Id: Item_13
+    amount: 12
+  - Id: Item_14
+    amount: 13
+  - Id: Item_15
+    amount: 14
+  - Id: Item_16
+    amount: 15
+  - Id: Item_17
+    amount: 16
+  notDraggable: 0100000002000000
+  noRemoveButton: 0100000002000000
+  longPair: 0100000002000000030000000400000005000000060000000700000008000000090000000a0000000b0000000c0000000d0000000e0000000f0000001000000011000000
+  fixedSteps:
+  - cost: 10
+    value: 0.25
+  - cost: 20
+    value: 1.25
+  - cost: 30
+    value: 2.25
+  - cost: 40
+    value: 3.25
+  - cost: 50
+    value: 4.25
+  inlineSegments:
+  - cost: 10
+    value: 0.25
+  - cost: 20
+    value: 1.25
+  - cost: 30
+    value: 2.25
+  colouredTiers:
+  - name: Tier 1
+    upgradeSteps:
+    - TopSpeed: 100
+      Acceleration: 10
+      Handling: 5
+      Cost: 250
+    - TopSpeed: 120
+      Acceleration: 12
+      Handling: 6
+      Cost: 300
+  - name: Tier 2
+    upgradeSteps:
+    - TopSpeed: 101
+      Acceleration: 10
+      Handling: 5
+      Cost: 250
+    - TopSpeed: 121
+      Acceleration: 12
+      Handling: 6
+      Cost: 300
+  parameters:
+  - name: Speed
+    baseValue: 10
+    milestones:
+    - level: 1
+      steps:
+      - cost: 10
+        value: 0.25
+      - cost: 20
+        value: 1.25
+      - cost: 30
+        value: 2.25
+    - level: 5
+      steps:
+      - cost: 10
+        value: 0.25
+      - cost: 20
+        value: 1.25
+      - cost: 30
+        value: 2.25
+  - name: Armor
+    baseValue: 4
+    milestones:
+    - level: 2
+      steps:
+      - cost: 10
+        value: 0.25
+      - cost: 20
+        value: 1.25
+      - cost: 30
+        value: 2.25
+  tiers:
+  - name: Tier 1
+    upgradeSteps:
+    - TopSpeed: 100
+      Acceleration: 10
+      Handling: 5
+      Cost: 250
+    - TopSpeed: 120
+      Acceleration: 12
+      Handling: 6
+      Cost: 300
+  - name: Tier 2
+    upgradeSteps:
+    - TopSpeed: 101
+      Acceleration: 10
+      Handling: 5
+      Cost: 250
+    - TopSpeed: 121
+      Acceleration: 12
+      Handling: 6
+      Cost: 300
+  durations:
+  - hours: 1
+    minutes: 30
+  - hours: 2
+    minutes: 15
+  elementCallbacks: 010000000200000003000000
+  previews:
+  - {fileID: 0}
+  - {fileID: 0}
+  notes:
+  - 'first line
+
+    second line'
+  - one line
+  paragraphs:
+  - A paragraph.
+  - Another paragraph.
+  checkedRows:
+  - target: {fileID: 0}
+    count: 1
+  - target: {fileID: 4174170807930456209, guid: 3b6b210b16488f741a13db5fc87f5ed1, type: 3}
+    count: 2
+  headedRows:
+  - first: 1
+    second: 2
+  - first: 3
+    second: 4
+  headed: 0100000002000000
+  spaced: 0100000002000000
+  labelledValidated:
+  - Id: Item_1
+    amount: 0
+  - Id: Item_2
+    amount: 1
+  shownWithInfo:
+  - cost: 10
+    value: 0.25
+  - cost: 20
+    value: 1.25
+  disabledWhenLocked:
+  - cost: 10
+    value: 0.25
+  - cost: 20
+    value: 1.25
+  assetsOnlyObjects:
+  - {fileID: 4174170807930456209, guid: 3b6b210b16488f741a13db5fc87f5ed1, type: 3}
+  requiredElements:
+  - {fileID: 4174170807930456209, guid: 3b6b210b16488f741a13db5fc87f5ed1, type: 3}
+  - {fileID: 0}
+  minElements: 0000000002000000
+  notAsReference:
+  - Id: Item_1
+    amount: 0
+  - Id: Item_2
+    amount: 1
+  watchedStruct:
+    cost: 1
+    value: 2
+  sharedEmptyA: 
+  sharedEmptyB: 
+  emptyTwin: 
+  dragSource:
+  - {fileID: 4174170807930456209, guid: 3b6b210b16488f741a13db5fc87f5ed1, type: 3}
+  - {fileID: 4174170807930456209, guid: 3b6b210b16488f741a13db5fc87f5ed1, type: 3}
+  dragTarget:
+  - {fileID: 4174170807930456209, guid: 3b6b210b16488f741a13db5fc87f5ed1, type: 3}
+  spawns:
+  - prefab: {fileID: 4174170807930456209, guid: 3b6b210b16488f741a13db5fc87f5ed1, type: 3}
+    weight: 1
+    elite: 1
+  spawnValues:
+  - prefab: {fileID: 4174170807930456209, guid: 3b6b210b16488f741a13db5fc87f5ed1, type: 3}
+    weight: 1
+    elite: 1
+  - prefab: {fileID: 4174170807930456209, guid: 3b6b210b16488f741a13db5fc87f5ed1, type: 3}
+    weight: 2
+    elite: 0
+  materials:
+  - {fileID: 0}
+  - {fileID: 0}
+  keywords:
+  - alpha
+  - beta

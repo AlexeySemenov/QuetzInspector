@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7f8a3e0ece384fcab9912f487a4b11cc, type: 3}
+  m_Name: QuetzInlineFixture
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzInlineFixture
+  boxed: {fileID: 11400000, guid: 87322e5338a4c73823d76a58ea053ac2, type: 2}
+  boxedNull: {fileID: 0}
+  foldoutCollapsed: {fileID: 11400000, guid: 87322e5338a4c73823d76a58ea053ac2, type: 2}
+  boxedExpanded: {fileID: 11400000, guid: ce0fbc883c1a2670a5985fc8185bd00a, type: 2}
+  hidden: {fileID: 11400000, guid: 2b01f7e7b74cece4b703087ae8f31116, type: 2}
+  boxedList:
+  - {fileID: 11400000, guid: 2b01f7e7b74cece4b703087ae8f31116, type: 2}
+  - {fileID: 11400000, guid: 87322e5338a4c73823d76a58ea053ac2, type: 2}
+  foldoutList:
+  - {fileID: 11400000, guid: 87322e5338a4c73823d76a58ea053ac2, type: 2}
+  - {fileID: 11400000, guid: ce0fbc883c1a2670a5985fc8185bd00a, type: 2}
+  boxedExpandedRows:
+  - {fileID: 11400000, guid: 87322e5338a4c73823d76a58ea053ac2, type: 2}
+  foldoutExpandedRows:
+  - {fileID: 11400000, guid: ce0fbc883c1a2670a5985fc8185bd00a, type: 2}
+  hiddenRows:
+  - {fileID: 11400000, guid: 87322e5338a4c73823d76a58ea053ac2, type: 2}
+  - {fileID: 0}
+  searchableBoxed:
+  - {fileID: 11400000, guid: 2b01f7e7b74cece4b703087ae8f31116, type: 2}
+  - {fileID: 11400000, guid: 87322e5338a4c73823d76a58ea053ac2, type: 2}
+  - {fileID: 11400000, guid: ce0fbc883c1a2670a5985fc8185bd00a, type: 2}
+  pool: {fileID: 11400000, guid: 36360fe050a88def9c736e3513e1436c, type: 2}
+  customEdited: {fileID: 11400000, guid: 3a2d3dab794861e78e539a51d748ab74, type: 2}
+  plainTargets:
+  - {fileID: 11400000, guid: 2b01f7e7b74cece4b703087ae8f31116, type: 2}
+  - {fileID: 0}

@@ -1,0 +1,84 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &2610108057436242778
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1022579107215550297}
+  - component: {fileID: 6607163623331205616}
+  m_Layer: 0
+  m_Name: QuetzRigFixture
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1022579107215550297
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2610108057436242778}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &6607163623331205616
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2610108057436242778}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7bf4b6567daa451f8b35c1c49f2ee516, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzRigFixture
+  effects:
+    trail: {fileID: 0}
+    duration: 1
+  socket: {fileID: 1022579107215550297}
+  parts:
+  - rid: 1698761104452223027
+  - rid: 1698761104452223028
+  - rid: 1698761104452223029
+  - rid: 1698761104452223031
+  references:
+    version: 2
+    RefIds:
+    - rid: 1698761104452223027
+      type: {class: QuetzRigFixture/AnimatorPart, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        root: {fileID: 1022579107215550297}
+        blend: 0.5
+    - rid: 1698761104452223028
+      type: {class: QuetzRigFixture/LeanPart, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        angle: 15
+        speed: 2
+    - rid: 1698761104452223029
+      type: {class: QuetzRigFixture/LandingPart, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        thresholds:
+        - 0.5
+        - 1
+        followUp:
+          rid: 1698761104452223030
+    - rid: 1698761104452223030
+      type: {class: QuetzRigFixture/SpinPart, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        turns: 1
+    - rid: 1698761104452223031
+      type: {class: QuetzRigFixture/SpinPart, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        turns: 2

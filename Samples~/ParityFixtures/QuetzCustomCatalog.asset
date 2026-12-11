@@ -1,0 +1,315 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &-8568614323715403111
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bac951f464634e6cb51fd980c84dc965, type: 3}
+  m_Name: Entry_5
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzCatalogEntry
+  id: Entry_5
+  amount: 4
+  values: 0400000005000000
+  restrictions:
+  - rid: 1698761104452223042
+  references:
+    version: 2
+    RefIds:
+    - rid: 1698761104452223042
+      type: {class: QuetzManagedFixture/AlwaysRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        value: 1
+--- !u!114 &-6206804132882789863
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bac951f464634e6cb51fd980c84dc965, type: 3}
+  m_Name: Entry_3
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzCatalogEntry
+  id: Entry_3
+  amount: 2
+  values: 0200000003000000
+  restrictions:
+  - rid: 1698761104452223043
+  references:
+    version: 2
+    RefIds:
+    - rid: 1698761104452223043
+      type: {class: QuetzManagedFixture/AlwaysRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        value: 1
+--- !u!114 &-4471590279057219230
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bac951f464634e6cb51fd980c84dc965, type: 3}
+  m_Name: Entry_2
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzCatalogEntry
+  id: Entry_2
+  amount: 1
+  values: 0100000002000000
+  restrictions:
+  - rid: 1698761104452223044
+  references:
+    version: 2
+    RefIds:
+    - rid: 1698761104452223044
+      type: {class: QuetzManagedFixture/AlwaysRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        value: 1
+--- !u!114 &-3602974138873670199
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bac951f464634e6cb51fd980c84dc965, type: 3}
+  m_Name: Entry_8
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzCatalogEntry
+  id: Entry_8
+  amount: 7
+  values: 0700000008000000
+  restrictions:
+  - rid: 1698761104452223045
+  references:
+    version: 2
+    RefIds:
+    - rid: 1698761104452223045
+      type: {class: QuetzManagedFixture/AlwaysRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        value: 1
+--- !u!114 &-3413799006834312568
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bac951f464634e6cb51fd980c84dc965, type: 3}
+  m_Name: Entry_10
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzCatalogEntry
+  id: Entry_10
+  amount: 9
+  values: 090000000a000000
+  restrictions:
+  - rid: 1698761104452223046
+  references:
+    version: 2
+    RefIds:
+    - rid: 1698761104452223046
+      type: {class: QuetzManagedFixture/AlwaysRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        value: 1
+--- !u!114 &-536499900613150559
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bac951f464634e6cb51fd980c84dc965, type: 3}
+  m_Name: Entry_7
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzCatalogEntry
+  id: Entry_7
+  amount: 6
+  values: 0600000007000000
+  restrictions:
+  - rid: 1698761104452223047
+  references:
+    version: 2
+    RefIds:
+    - rid: 1698761104452223047
+      type: {class: QuetzManagedFixture/AlwaysRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        value: 1
+--- !u!114 &-222600259664714841
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bac951f464634e6cb51fd980c84dc965, type: 3}
+  m_Name: Entry_1
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzCatalogEntry
+  id: Entry_1
+  amount: 0
+  values: 0000000001000000
+  restrictions:
+  - rid: 1698761104452223048
+  references:
+    version: 2
+    RefIds:
+    - rid: 1698761104452223048
+      type: {class: QuetzManagedFixture/AlwaysRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        value: 1
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa0c5b17faf54d3291ec1a668a154449, type: 3}
+  m_Name: QuetzCustomCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzCustomCatalog
+  entries:
+  - {fileID: -222600259664714841}
+  - {fileID: -4471590279057219230}
+  - {fileID: -6206804132882789863}
+  - {fileID: 1384126603662226290}
+  - {fileID: -8568614323715403111}
+  - {fileID: 3634631871671478456}
+  - {fileID: -536499900613150559}
+  - {fileID: -3602974138873670199}
+  - {fileID: 4078381570565328584}
+  - {fileID: -3413799006834312568}
+  - {fileID: 1262217020902428943}
+  - {fileID: 6456499838952187962}
+--- !u!114 &1262217020902428943
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bac951f464634e6cb51fd980c84dc965, type: 3}
+  m_Name: Entry_11
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzCatalogEntry
+  id: Entry_11
+  amount: 10
+  values: 0a0000000b000000
+  restrictions:
+  - rid: 1698761104452223049
+  references:
+    version: 2
+    RefIds:
+    - rid: 1698761104452223049
+      type: {class: QuetzManagedFixture/AlwaysRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        value: 1
+--- !u!114 &1384126603662226290
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bac951f464634e6cb51fd980c84dc965, type: 3}
+  m_Name: Entry_4
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzCatalogEntry
+  id: Entry_4
+  amount: 3
+  values: 0300000004000000
+  restrictions:
+  - rid: 1698761104452223050
+  references:
+    version: 2
+    RefIds:
+    - rid: 1698761104452223050
+      type: {class: QuetzManagedFixture/AlwaysRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        value: 1
+--- !u!114 &3634631871671478456
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bac951f464634e6cb51fd980c84dc965, type: 3}
+  m_Name: Entry_6
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzCatalogEntry
+  id: Entry_6
+  amount: 5
+  values: 0500000006000000
+  restrictions:
+  - rid: 1698761104452223051
+  references:
+    version: 2
+    RefIds:
+    - rid: 1698761104452223051
+      type: {class: QuetzManagedFixture/AlwaysRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        value: 1
+--- !u!114 &4078381570565328584
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bac951f464634e6cb51fd980c84dc965, type: 3}
+  m_Name: Entry_9
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzCatalogEntry
+  id: Entry_9
+  amount: 8
+  values: 0800000009000000
+  restrictions:
+  - rid: 1698761104452223052
+  references:
+    version: 2
+    RefIds:
+    - rid: 1698761104452223052
+      type: {class: QuetzManagedFixture/AlwaysRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        value: 1
+--- !u!114 &6456499838952187962
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bac951f464634e6cb51fd980c84dc965, type: 3}
+  m_Name: Entry_12
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzCatalogEntry
+  id: Entry_12
+  amount: 11
+  values: 0b0000000c000000
+  restrictions:
+  - rid: 1698761104452223053
+  references:
+    version: 2
+    RefIds:
+    - rid: 1698761104452223053
+      type: {class: QuetzManagedFixture/AlwaysRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        value: 1

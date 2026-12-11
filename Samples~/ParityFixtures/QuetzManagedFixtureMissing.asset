@@ -1,0 +1,130 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a4c822621e8d41c6af877ab0fcd68f4f, type: 3}
+  m_Name: QuetzManagedFixtureMissing
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzManagedFixture
+  ruleArray:
+  - rid: 1698761104452223010
+  - rid: 1698761104452223011
+  - rid: 1698761104452223012
+  - rid: 1698761104452223013
+  - rid: -2
+  nested:
+    rid: 1698761104452223014
+  requiredRule:
+    rid: -2
+  hiddenPicker:
+    rid: 1698761104452223015
+  conflicting:
+    rid: 1698761104452223016
+  rewards:
+  - id: first
+    condition:
+      rid: 1698761104452223017
+  - id: second
+    condition:
+      rid: -2
+  sharedTail:
+  - rid: 1698761104452223018
+  - rid: 1698761104452223019
+  typesDiffer:
+  - rid: 1698761104452223020
+  - rid: 1698761104452223021
+  nullRules: []
+  missing:
+    rid: 1698761104452223022
+  references:
+    version: 2
+    RefIds:
+    - rid: -2
+      type: {class: , ns: , asm: }
+    - rid: 1698761104452223010
+      type: {class: QuetzManagedFixture/AlwaysRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        value: 1
+    - rid: 1698761104452223011
+      type: {class: QuetzManagedFixture/CountRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        count: 0
+        minimum: 1
+    - rid: 1698761104452223012
+      type: {class: QuetzManagedFixture/WindowRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        window:
+          hours: 1
+          minutes: 5
+    - rid: 1698761104452223013
+      type: {class: QuetzManagedFixture/AssetRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        asset: {fileID: 11400000, guid: 1b22467913ada4042a68f4acb3386834, type: 2}
+        values: 0100000002000000
+    - rid: 1698761104452223014
+      type: {class: QuetzManagedFixture/AllRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        children:
+        - rid: 1698761104452223023
+        - rid: 1698761104452223024
+    - rid: 1698761104452223015
+      type: {class: QuetzManagedFixture/AlwaysRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        value: 1
+    - rid: 1698761104452223016
+      type: {class: QuetzManagedFixture/AlwaysRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        value: 1
+    - rid: 1698761104452223017
+      type: {class: QuetzManagedFixture/CountRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        count: 0
+        minimum: 1
+    - rid: 1698761104452223018
+      type: {class: QuetzManagedFixture/AlwaysRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        value: 1
+    - rid: 1698761104452223019
+      type: {class: QuetzManagedFixture/AllRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        children:
+        - rid: 1698761104452223025
+        - rid: 1698761104452223025
+    - rid: 1698761104452223020
+      type: {class: QuetzManagedFixture/AlwaysRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        value: 1
+    - rid: 1698761104452223021
+      type: {class: QuetzManagedFixture/CountRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        count: 1
+        minimum: 1
+    - rid: 1698761104452223022
+      type: {class: QuetzManagedFixture/RemovedRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        value: 1
+    - rid: 1698761104452223023
+      type: {class: QuetzManagedFixture/AllRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        children:
+        - rid: 1698761104452223026
+    - rid: 1698761104452223024
+      type: {class: QuetzManagedFixture/AlwaysRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        value: 0
+    - rid: 1698761104452223025
+      type: {class: QuetzManagedFixture/CountRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        count: 3
+        minimum: 1
+    - rid: 1698761104452223026
+      type: {class: QuetzManagedFixture/CountRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        count: 2
+        minimum: 1
