@@ -39,6 +39,11 @@ Observed on 2026-12-08 in one editor.
   additions to the component fixture) on both Unity versions, and from Odin's gallery pictures of them
   ([Baseline.md](Baseline.md)), read for message texts, numbers and closed picker texts. Paragraphs marked with that
   date are observed this way.
+- **Collections (2026-12-11).** Later answers come from Odin's golden-master dumps of the collection fixtures (lists,
+  tables, managed references, inline editors and four kinds of catalog) on both Unity versions, from Odin's gallery
+  pictures of them, and from eight observations of Odin's list operations made through its public API with synthetic
+  events, listed under [Odin observations for collections](#odin-observations-for-collections). Paragraphs marked with
+  that date are observed this way.
 
 ## Questions
 
@@ -413,13 +418,16 @@ public settings, and captures.
 
 **Quetz.** These values are the `ListDefaults`. Foldout animation is not copied (accepted departure A1).
 
+**Observed on 2026-12-11** ([O6](#odin-observations-for-collections)). With Odin's persistent state switched off, every
+visible empty list starts open, in both passes of a dump. An empty `TableList` is the exception: it starts closed. Quetz
+records them so ([L23](#l23)).
+
 **Left.**
 
 - Running the survey on the reference machine and on every designer machine.
 - The light skin.
-- Paging in tables.
-- Whether empty lists start expanded: every empty list reported expanded, but that state may have been remembered from
-  earlier runs ([Q31](#q31)).
+- Paging in tables. `ShowPagingInTables` is false, and Quetz's `TableList` has no paging option, so no table pages
+  ([K34](#k34)).
 
 ### Q13
 
@@ -466,13 +474,19 @@ public settings, and captures.
   - **`AddCopiesLastElement` on a `[SerializeReference]` list.** Each target appends a deep copy of its own last element:
     a new instance with a new reference id, and new nested objects. Existing elements keep their identity, and a
     collapsed list stays collapsed.
+- **Observed on 2026-12-11** ([O1](#odin-observations-for-collections)). A void `CustomAddFunction`, which adds the
+  element itself, runs once, on the first target only. The other targets get nothing.
 - **Method.** Two in-memory targets in both orders, with the calls recorded and the identity of every element checked.
 - **Quetz.**
-  - Copies go through `ManagedReferenceCloner` per target, as planned.
-  - The add function runs once on each target's own instance, departure [D9](#departures-from-odin).
+  - Copies go through `ManagedReferenceCloner` per target, as planned: a new instance with new reference ids, and
+    references shared inside the copied element stay shared inside the copy only ([K29](#k29)).
+  - With `AddCopiesLastElement` on a `[SerializeReference]` list, `+` copies each target's last element without a type
+    picker when every target has one. Otherwise it opens the picker for all targets.
+  - A returning add function runs once on each target's own instance, departure [D9](#departures-from-odin). A void
+    one runs once on each target as well, where Odin runs it on the first target only ([K28](#k28)).
 - **Left.**
-  - A void `CustomAddFunction` that adds the element itself.
-  - A last element that shares a sub-reference with another element.
+  - In Odin, a last element that shares a sub-reference with another element.
+  - In Odin, `AddCopiesLastElement` with several targets of which one has no element.
 
 ### Q15
 
@@ -499,6 +513,12 @@ public settings, and captures.
   - A list header gains `Paste Element` only while Odin's clipboard holds a compatible element.
   - The `Duplicate`, `Delete`, `SoftDelete`, `Copy` and `Paste` commands and their shortcuts do nothing on list rows.
 
+**Observed on 2026-12-11** ([O4, O7](#odin-observations-for-collections)).
+
+- Unity's own Duplicate and Delete commands, applied to a row of a list with an `IncludeChildren` handler, run no
+  handler, on that draw or later ones.
+- A shallow handler on a struct-valued member fires once when one of the struct's fields changes.
+
 **Method.** Typing, row removal, menu items run through `PopulateGenericMenu`, and undo or redo of the copy's own group
 and of an unrelated object, with every handler call recorded.
 
@@ -508,15 +528,20 @@ and of an unrelated object, with every handler call recorded.
 - Fire once per committed change.
 - Fire on structural changes for shallow and `IncludeChildren` handlers alike, and on child edits only for
   `IncludeChildren`, counting edits inside an element's inline editor as child edits.
+- A shallow handler on a struct-valued member fires when one of the struct's fields changes, as Odin's does.
 - `InvokeOnUndoRedo` fires only when the handler's own value changed, accepted departure A3.
+- Unity's Duplicate or Delete on a row is a size change from outside, which runs the list's handlers on the next Layout
+  ([K26](#k26)). Odin runs none; catalogs that keep their sub-assets through such a handler need it.
+- List and table rows take `Duplicate`, `Delete`, `SoftDelete`, `Copy` and `Paste` before their own controls, so these
+  commands do nothing on a row, as in Odin. A text field being edited keeps Copy, Paste and Delete.
 
 **Left.**
 
 - Context-menu Revert on a prefab instance.
 - Drag-reorder of rows.
-- A shallow handler on a struct-valued member when one of the struct's fields is edited.
 - The real right-click menu.
-- A shallow handler on a list edited through its elements' inline editors.
+- In Odin, a shallow handler on a list edited through its elements' inline editors. Quetz runs the list's
+  `IncludeChildren` handlers only.
 
 ### Q16
 
@@ -748,13 +773,16 @@ four rows of eight, fits `max(1, floor(W / widest))` buttons per row ([L18](#l18
 - **Method.** The same in-memory copy in the probe and in a locked Inspector window; the Inspector's visual tree read
   through UI Toolkit. The fixture field's type is a plain `[Serializable]` class, so a Unity object field with such a
   drawer was not observed.
+- **Observed on 2026-12-11.** The real case, on 6000.3, in a production project's golden master: a Cinemachine 3
+  `NoiseSettings` field, a Unity object type whose drawer is UI Toolkit only, inside a managed reference. Odin reserves a
+  19 px host row, recorded at 40/389. Quetz draws an object field at 43/383. The field's record and its two ancestors'
+  heights are allowed under A4.
 - **Quetz.**
   - A Unity object field whose type has only a UI Toolkit drawer is drawn as an object field, accepted departure A4.
   - Any other type is drawn by Quetz's own drawers, departure [D6](#departures-from-odin).
   - In no host may one property break the layout of the rest.
 - **Left.**
-  - The real `NoiseSettings` case, in a project that uses Cinemachine 3.
-  - Such a drawer nested inside a composite or a list.
+  - A non-object type with such a drawer nested inside a composite or a list.
   - The Unity 2022.3 lane.
 
 ### Q27
@@ -842,14 +870,18 @@ four rows of eight, fits `max(1, floor(W / widest))` buttons per row ([L18](#l18
 **Quetz.**
 
 - Rows: insert or replace as Odin does, with the gap showing where the drop lands.
-- Wrong types are refused.
+- Wrong types are refused. So are scene objects where the element's own object field refuses them: on a list of an asset,
+  and on a list or element type with `AssetsOnly`.
 - A drop on the header of a non-empty list always appends at the end with the Copy cursor, whether the list is collapsed
   or expanded. This is departure [D3](#departures-from-odin).
+- A row dragged from another list is refused, departure [D19](#departures-from-odin).
+- A list whose structure belongs to the project refuses every drop, departure [D23](#departures-from-odin)
+  ([K28](#k28)).
 
 **Left.**
 
-- A real-mouse drop on the header of a non-empty list.
-- Drags between lists.
+- A real-mouse drop on the header of a non-empty list, and on the title of a collapsed one.
+- Drags between lists in Odin.
 
 ### Q31
 
@@ -919,18 +951,37 @@ more is left for a person.
 | Unity object reference field or element, inline editor or not | `Open in new inspector`, disabled while the reference is null |
 | Managed reference whose type differs between two targets | `Resolve type conflict with.../<target> (<type>)` is added for each target |
 
+**Observed on 2026-12-11** ([O3, O8](#odin-observations-for-collections)).
+
+- Odin's own menu on a row of any kind has none of Unity's array-element items: nothing on value and composite rows,
+  `Open in new inspector` on object rows, `Change Type` and `Customize Type` on managed-reference rows, the vector
+  presets on vector rows.
+- On a list with a void `CustomAddFunction`, the header offers
+  `Set Collection Size - disabled by 'void <name>'` (disabled), a separator and an enabled `Clear Collection`.
+
 **Method.** `probe.MenuItems` on every list, row, composite and reference of the fixture, on one target and two.
 
 **Quetz.**
 
-- List headers offer `Set Collection Size`, `Clear Collection` and `Paste Element`, under the same conditions as Odin.
-- Managed references offer `Change Type`.
-- Rows and composites get only Unity's own property menu, through `BeginProperty`.
+- List headers offer `Set Collection Size`, which opens a small window with a size field, a separator and
+  `Clear Collection`, under the same conditions as Odin. On a list whose structure belongs to the project
+  `Set Collection Size` is disabled with Odin's text ([K28](#k28)). `Paste Element` is not built yet.
+- Managed references, list elements included, offer `Change Type`. It opens the type picker under the type cell, or
+  under the header row when the header shows no type cell. A `[SerializeReference]` list header does not offer it,
+  departure [D20](#departures-from-odin).
+- Rows and composites get only Unity's own property menu, through `BeginProperty`. On the rows of a list whose structure
+  belongs to the project, Unity's `Duplicate Array Element` and `Delete Array Element` are removed, departure
+  [D23](#departures-from-odin).
+- With the GUI disabled (`ReadOnly`, a false `EnableIf`) Unity calls no menu hook
+  ([Spikes.md, SP1](Spikes.md#editor-facts-the-collections-rest-on)). A disabled list header therefore shows Unity's
+  items only, and a disabled managed reference has no `Change Type`, where Odin shows them disabled. The header is not
+  drawn enabled for its menu, because that would enable Unity's Paste on a read-only list.
 - `Customize Type`, `Resolve type conflict` and `Open in new inspector` are not carried over, departure
   [D7](#departures-from-odin).
 
 **Left.** The real right-click menu on a list header, a row, a composite and an object field: whether Odin or Unity adds
-Copy, Paste, Revert or Duplicate, and whether a right-click on a row reaches the row or the list.
+Copy, Paste, Revert or Duplicate, whether a right-click on a row reaches the row or the list, and whether a real
+right-click on a row under Odin adds Unity's array-element items.
 
 ### Q34
 
@@ -1015,6 +1066,52 @@ Copy, Paste, Revert or Duplicate, and whether a right-click on a row reaches the
   - Closed generic subtypes.
   - Types in other namespaces or assemblies.
 
+## Odin observations for collections
+
+Observed on 2026-12-11 on Unity 6000.3.20f1 with Odin 3.3.1.13, in a fixture project, through Odin's public API
+(`PropertyTree`, `InspectorProperty`, `IPropertyValueEntry`) and synthetic events in a 450 px window. Each operation ran on
+a copy of a fixture asset made with `AssetDatabase.CopyAsset` and deleted afterwards. The catalogs are the fixtures' four
+kinds: `QuetzWatchedCatalog`, whose `OnValueChanged(IncludeChildren)` handler clones a dropped entry into a sub-asset and
+destroys a removed one, both without Undo; `QuetzValidatedCatalog`, which does the same in `OnValidate`;
+`QuetzCustomCatalog`, whose void `CustomAddFunction` and `CustomRemoveElementFunction` create and destroy sub-assets; and
+`QuetzSearchableCatalog`.
+
+**A correction.** The first run drew Odin's tree with `Draw(false)`, which turns off Odin's undo registration, and so
+reported no undo step for O2, O3 and O5. That was an artefact of the probe: Odin's Inspector draws with undo. O2, O3 and
+O5 were observed again with `Draw(true)` the same day, and the tables below give that run's outcome. The earlier "Odin
+records no undo" is withdrawn.
+
+| Id | Question | Odin | Decides |
+|---|---|---|---|
+| O1 | A void `CustomAddFunction` on two targets | One call, on the first target only. The second target is unchanged | [Q14](#q14), [K28](#k28) |
+| O2 | Undo after a void custom add and after a custom remove | The add records no undo step: Ctrl+Z leaves the new entry. The remove records one: Ctrl+Z puts the array back with the entry the function destroyed as a Missing reference, which a save writes as `{fileID: 0}` | [D22](#departures-from-odin), [K28](#k28) |
+| O3 | A drop on a list with a void `CustomAddFunction`, and `Clear Collection` there | The drop is written into the array without the add function, so another file's entry lands in the catalog. `Clear Collection` stays enabled, calls no remove function and orphans every sub-asset. Each records one undo step, whose Ctrl+Z restores the array | [D23](#departures-from-odin), [K28](#k28) |
+| O4 | Unity's `DuplicateCommand` and `DeleteCommand` on a row while Odin draws a list with `OnValueChanged(IncludeChildren)` | No handler runs, on that draw or the six after it. Duplicate lists one sub-asset twice, Delete orphans one. Unity's own undo restores the array | [K26](#k26), [Q15](#q15) |
+| O5 | Undo after `×`, a drag-in, Unity's Duplicate and `Clear Collection` on the watched and validated catalogs | One undo step each, Unity's own for Duplicate. The watched handler runs twice per `×`, drag-in or Clear, and not for Duplicate. Outcomes in the table below | [K27](#k27) |
+| O6 | An empty list's `expanded` with Odin's persistent state switched off | Open in both passes. An empty `TableList`, a D17 reference box and a pair whose lists are null in one target are closed | [Q12](#q12), [L23](#l23) |
+| O7 | A shallow `OnValueChanged` on a struct member when one of its fields changes | It fires once | [Q15](#q15) |
+| O8 | Unity's array-element items on a row under Odin | Odin's own row menu has none: nothing on value and composite rows, `Open in new inspector` on object rows, `Change Type` and `Customize Type` on managed-reference rows, the vector presets on vector rows. A real right-click is a person check | [Q33](#q33), [D23](#departures-from-odin) |
+
+What Odin's undo does after each operation, with the catalog's array and sub-assets read in memory and in the file after
+`SaveAssets`:
+
+| Catalog, operation | After the operation | After Ctrl+Z | The file after Ctrl+Z and a save | After redo |
+|---|---|---|---|---|
+| Custom, void custom add | one entry and one sub-asset more | unchanged | the new entry kept | unchanged |
+| Custom, `×` (the remove function) | the entry removed, its sub-asset destroyed | the entry back as a Missing reference | `{fileID: 0}` in its slot | removed again |
+| Custom, a drop of another file's entry | a foreign entry in the array | the array as before | as before | the foreign entry again |
+| Custom, `Clear Collection` | no entries, every sub-asset orphaned | the array as before | as before | cleared again, orphans again |
+| Watched, `×` | the entry removed and destroyed by the handler | the entry back as a Missing reference | `{fileID: 0}` in its slot | removed again |
+| Watched, a drag-in | the handler's clone added | the array as before, the clone left loose | the loose clone kept in the file | the clone listed again |
+| Watched, Unity's Duplicate | one sub-asset listed twice | the array as before | as before | listed twice again |
+| Watched, `Clear Collection` | no entries, all destroyed by the handler | every entry back as a Missing reference | `{fileID: 0}` in every slot | cleared again |
+| Validated, `×` | the entry removed, `OnValidate` destroyed it | `OnValidate` refills the slot with a new blank entry; the removed data is gone | the blank entry | removed again |
+| Validated, a drag-in or Unity's Duplicate | a clone added | the array as before, `OnValidate` destroyed the loose clone | as before | the added slot again, refilled with a blank entry |
+| Validated, `Clear Collection` | no entries | every slot refilled with a blank entry | the blank entries | cleared again |
+
+Not observed: Odin's `Set Collection Size` window (a native popup), a move, Unity's Delete under Odin with undo
+recorded by Odin, and the real right-click menu.
+
 ## Inspector core
 
 The inspector core draws every activated type with Quetz's own property tree (Phase 2). Its layout was matched against
@@ -1027,6 +1124,12 @@ at 450 px in the dump host, on Unity 6000.3.20f1 and 2022.3.62f2.
 The attribute drawers (Phase 3) added expressions, messages and validation, clamping, the attribute drawers and the
 remaining groups. They were matched the same way, against fresh Odin dumps of collection-free parity fixtures on both
 Unity versions and against the production golden masters: L11–L19 and K18–K25, with K3, K4, K5, K10 and K17 amended.
+
+The collections (Phase 4) added lists, tables, managed references and inline editors, with the list operations and the
+element rules. They were matched against fresh Odin dumps of collection fixtures on both Unity versions, against the
+production golden masters, and against Odin's own list operations
+([Odin observations for collections](#odin-observations-for-collections)): L20–L29 and K26–K34, with L1, L5, L12, K9,
+K19 and K24 amended.
 
 | Id | Topic |
 |---|---|
@@ -1049,6 +1152,16 @@ Unity versions and against the production golden masters: L11–L19 and K18–K2
 | [L17](#l17) | `MultiLineProperty` and `[TextArea]` |
 | [L18](#l18) | `EnumToggleButtons` |
 | [L19](#l19) | Other attribute rows |
+| [L20](#l20) | The list block |
+| [L21](#l21) | Row x and width |
+| [L22](#l22) | Element forms and labels |
+| [L23](#l23) | Record fields of collections |
+| [L24](#l24) | Managed references |
+| [L25](#l25) | Inline editors |
+| [L26](#l26) | `TableList` |
+| [L27](#l27) | Collection margins |
+| [L28](#l28) | Groups and collections |
+| [L29](#l29) | Collections on Unity 2022.3 |
 | [K1](#k1) | Activation |
 | [K2](#k2) | Members the dumps do not settle |
 | [K3](#k3) | Conditions, labels and resolver errors |
@@ -1074,14 +1187,23 @@ Unity versions and against the production golden masters: L11–L19 and K18–K2
 | [K23](#k23) | Pickers and popups |
 | [K24](#k24) | Decorators and wrappers |
 | [K25](#k25) | The editor theme |
+| [K26](#k26) | Size changes from outside |
+| [K27](#k27) | List operations |
+| [K28](#k28) | Lists whose structure belongs to the project |
+| [K29](#k29) | Managed references |
+| [K30](#k30) | Inline editors |
+| [K31](#k31) | `Searchable` |
+| [K32](#k32) | Several targets in collections |
+| [K33](#k33) | Element attributes |
+| [K34](#k34) | Expansion and list state |
 
 ### L1
 
 **Block margins and the root inset.**
 
 - **Margins.** Every drawn block has a left and a right margin.
-  - 3 and 3: plain rows, Unity-drawn rows, vector rows, collapsed composites, `InlineProperty` hosts and interim
-    collections.
+  - 3 and 3: plain rows, Unity-drawn rows, vector rows, collapsed composites, `InlineProperty` hosts, and lists at
+    indent 0. Other collections follow [L27](#l27).
   - 0 and 0: a `[Min]` row, a button, the 8 px reservation of a `Header` ([L3](#l3)) and the row of any other
     decorator.
   - An open composite takes the smaller margin of its children on each side; its own header row counts as 3 and 3.
@@ -1140,10 +1262,13 @@ Unity versions and against the production golden masters: L11–L19 and K18–K2
 
 **The value column.**
 
-- Values start at `row x + labelWidth + 2`, rounded half to even. The value column is the row's width less
-  `labelWidth + 2`, rounded the same way.
+- Values start at `row x + labelWidth + 2`, rounded half to even. The value column's width is
+  `round(row width − labelWidth − 2)`: the difference is rounded, not the label width (`QuetzLayout.ValueWidth`).
 - At 450 px the label width is 163 on 6000.3, so values start 165 px right of the row. On 2022.3 it is 162.5, so a row at
   18 starts its values at 182 and a row inset to 21 at 186.
+- With a whole label width the two ways of rounding agree. With 2022.3's half-pixel label widths, at the root and in list
+  rows, they do not: `InlineProperty` content, an `InlineProperty` reference's content and vector rows in such a row are
+  238 px wide where `width − round(labelWidth + 2)` gives 237 (observed 2026-12-11).
 - **Evidence.** Every vector component and every `InlineProperty` content rect. On 2022.3 the fixtures showed 64 x
   differences under a single offset for all rows, and none under this rule.
 
@@ -1247,8 +1372,8 @@ the `Rect`'s own fields; open, the block is 58 px. Their paths are `<rect>.posit
 - On 2022.3 the first root block's title row sits at 18/425: the (0, 3) row against the inset list.
 - **In a `HorizontalGroup` column** the row's margins are (0, 0, 2, 2): 8 + 2 + 21 + 2 + field, so the member is 51 px
   at the group's y and the group 53.
-- A hidden member's `Title` is not drawn ([Q29](#q29)). Above a collapsed list that Unity draws (D12) it adds 31 to the
-  list's 22.
+- A hidden member's `Title` is not drawn ([Q29](#q29)). On a list it is drawn above the list block: above a collapsed
+  list it adds 31 to the list's 22 ([L20](#l20)).
 - **`TitleGroup`.** The same title row with the group's name, drawn above the group's block like a `Title` on the group.
   The members follow at +31 with no bottom padding: at 18/428 under a 6000.3 ScriptableObject root, at 21/422 in a
   MonoBehaviour's inset list and on 2022.3. The group's record covers the title row and its members.
@@ -1357,6 +1482,181 @@ the `Rect`'s own fields; open, the block is 58 px. Their paths are `<rect>.posit
 - **`LabelWidth`** changes no recorded rect in any dump: columns ignore it ([Q16](#q16)). It moves the value column of
   vectors and inline content, which no dump shows.
 - **Evidence.** The fixtures on both versions and four production projects, from 4 to several hundred rows of each.
+
+### L20
+
+**The list block.**
+
+- **Height** is A + H + B.
+  - A: the decorators and messages above the list, as on a field ([L3](#l3), [L11](#l11), [L12](#l12)).
+  - H: the 22 px header, in every state: collapsed, open and empty, with paging, a search field, `OnTitleBarGUI`,
+    `HideAddButton` or `ShowFoldout = false`. A null list (`nullReference`) and a pair whose list is null in one target
+    (`referencePathConflict`) are one 18 px row. Odin's 25 px box for an empty array that another member shares is
+    departure [D17](#departures-from-odin).
+  - B, only while the list is open and its current page shows rows: the sum of the row slots. A slot is
+    `max(h, 19) + 6` for an element of height h: 18 gives 25, 20 gives 26, 22 gives 28.
+- **Lengths that differ** between targets ([Q34](#q34)): the shared rows, then a dashed row of 19 px when the page shows
+  the last shared row. A page that the shared rows fill without reaching the last one has no dashed row: the first page
+  of a pair of 20 and 17 elements is 22 + 15 × 25 = 397. A list with no row shared by every target is open with the
+  dashed row alone: 41 px.
+- **Rows.** Row i starts at `list y + A + 25 + Σ slot(j < i)`. Only page 1 is recorded: min(n, page size) rows, or all n
+  without paging. Later pages follow the same rules.
+- **Quetz** draws each row as a GUILayout group with 3 px of padding above and below, so the slot follows from the
+  element's own height.
+- **Evidence.** Every list and row of the four production golden masters outside D17 and D21, and of the fixtures on
+  both versions: 328 list and 223 row records per lane.
+
+### L21
+
+**Row x and width.**
+
+- A row is at `x = list x + i + 15k + Lh` and is `list width − 2i − 15k − Lh − Rr` wide.
+  - Lh, the handle cell: 25 with drag handles, 7 without (`ReadOnly`, or `DraggableItems = false`). Under `DisableIf`
+    the handles keep their 25, while Odin records `listDraggable` false.
+  - Rr, the remove cell: 20 with the `×` button, 4 without.
+  - k: the foldout-headed ancestors between the list and the nearest list element or the root: a composite or a
+    managed reference with a header, not an `InlineProperty` host. Inside `InlineProperty` content, which resets the
+    indent to 0, the levels the content reset still count.
+  - i: 3 when the list block carries a `Header` or `Title` in an inset list, otherwise 0.
+- For a list at 18/428, `DraggableItems = false` alone puts its rows at 25/401 (Lh 7, Rr 20), and `HideRemoveButton`
+  alone at 43/399 (Lh 25, Rr 4).
+- **Quetz** draws the handle and remove cells as zero-width cells with those margins. GUILayout then fits the element
+  between them, whatever the element's own margins and whatever controls `OnBeginListElementGUI` and
+  `OnEndListElementGUI` add around it.
+- A row whose content is wider than the inspector stays inside it, departure [D21](#departures-from-odin).
+- **Evidence.** Every row of the four production golden masters and of the fixtures, the D21 rows aside. In one project
+  75 rows start after a button that `OnBeginListElementGUI` draws.
+
+### L22
+
+**Element forms and labels.**
+
+- **A single-line element** (a leaf, an object, an enum) is 18 px, its label `""` and hidden. `ShowIndexLabels` makes
+  the label the index, not hidden, with the same rect.
+- **A composite element** without `ListElementLabelName` or index labels is flat: no header, its children from the
+  row's y, its label `""` and hidden. With either it is a foldout, 18 px closed and 20 + its children open, titled with
+  the label member's value: a property such as a computed label works, another value gives its `ToString()`, and null
+  gives `""`. An `InlineProperty` element with index labels stays flat, with the index in its label column.
+- **A managed-reference element** open: a 20 px header, its label `""` and hidden. Closed (null, types differing, or no
+  drawable members): 18 px, labelled `<List> [i]`, not hidden. Under `HideReferenceObjectPicker` it is flat.
+- **An inline-editor element** is labelled `<List label> [i]`, not hidden. Its drawn header shows the
+  `ListElementLabelName` text of the first target's object, or nothing without one ([Q11](#q11)).
+- `PreviewField`, `MultiLineProperty` and `[TextArea]` elements are recorded `<List label> [i]` and drawn without a
+  label.
+- **Labels in element content** shrink so a labelled value column starts at the root's value column: row x + 165 at the
+  root (164 on 2022.3), +3 when the content is inset. `LabelWidth(n)` is measured from the element's left edge
+  ([Q16](#q16)).
+- **Evidence.** Every element record of the four production golden masters and of the fixtures on both versions.
+
+### L23
+
+**Record fields of collections.**
+
+- **`expanded`** in the default pass: true for an empty list, one with no row shared by every target; false with rows,
+  unless `DefaultExpandedState = true` or `ShowFoldout = false`; false for a null list and an empty table. In the forced
+  pass a list is open once it has rows, and so is a table, whose rows are not recorded. A managed reference is closed in
+  the default pass ([L24](#l24)).
+- **`listCount`** is −1 for a null `[SerializeReference]` list only. A null list that Unity serializes is recorded as an
+  empty one: Unity writes it as an empty array.
+- **`targetCounts`** and **`targetManagedTypes`** hold each target's length and runtime type when several targets are
+  drawn.
+- **`prefabOverride`** on a list record is the flag of its `Array.size`: true when the length changed from the prefab,
+  false when only elements are overridden
+  ([Spikes.md, SP6](Spikes.md#editor-facts-the-collections-rest-on)). On a managed-reference record it is Unity's own
+  flag of the property, departure [D25](#departures-from-odin).
+- **`valueState`**: `collectionLengthConflict` for lengths that differ; `referenceValueConflict` for a managed reference
+  whose runtime types differ; `reference` for a managed reference that an earlier slot holds too ([K29](#k29)). Odin's
+  `reference` for an empty array another member shares is D17; Quetz records `none`.
+- The `list*` fields come from `ListDrawerSettings` or `TableList` over the drawer preferences ([Q12](#q12)).
+
+### L24
+
+**Managed references.**
+
+- **Heights.** Closed, null, types differing or a missing type: 18, plus the D18 box when the type is missing.
+  `Required` on a null reference: 52 (a message, [K19](#k19)). Open: 20 + the children under the gaps of [L2](#l2),
+  nothing below the last child.
+- **`InlineProperty`.** No foldout: the header, then the children at the aligned value column (183; 182 on 2022.3), then
+  3 px. Null is 21. Types differing between targets: 18, with no trailing 3 px.
+- **`HideReferenceObjectPicker`** drops the type cell of a value: no header row of its own.
+- **State.** Always closed in the default pass. Null, types differing and a missing type have no foldout and read closed
+  in both passes.
+- **Labels.** Closed: the member's label. Open: `""` and hidden while the picker is shown and the member is editable;
+  under `ReadOnly` or `HideReferenceObjectPicker` the label stays in both states.
+- **Margins** (3, 3); open, it takes its children's smallest ([L1](#l1)).
+- A managed-reference header is an indent level for lists inside it: their rows at +40, and +55 two deep.
+- A slot that an earlier slot of the pass holds too is a 25 px reference box ([K29](#k29)).
+- **Evidence.** All 1,576 managed-reference records of the production golden masters and the fixtures fit.
+
+### L25
+
+**Inline editors.**
+
+- **`CompletelyHidden`**: the inlined object's own root content, from its first row's top to its last block's bottom,
+  plus that block's bottom margin (2, or 0 after a `[Min]` row). Its margins are (0, 0). A null member draws nothing:
+  on 6000.3 it is recorded 0 × 0 where the next block starts; on 2022.3 as an empty block the inspector's width wide and
+  0 high. A null list element gets an object-field row, departure [D8](#departures-from-odin).
+- **`Boxed`**: collapsed or null 25, margins (0, 0). Expanded: 24 + the content + the larger of 3 and its last block's
+  bottom margin.
+- **`Foldout`**: collapsed 18, margins (3, 3); null 18 at (3, 3); open 20 + the content + its last block's bottom
+  margin, at (0, 0), with `expanded` true.
+- The content has no Script row and starts at its own first row ([Q21](#q21)).
+- No child records: what an inline editor draws reaches only its own height.
+- **Evidence.** All 625 `CompletelyHidden` records of the production golden masters; the fixtures' expanded `Boxed`
+  members and rows (136), `Foldout` rows (129) and `CompletelyHidden` members on both versions.
+
+### L26
+
+**`TableList`.**
+
+- 22 px collapsed, empty or null. Open: the 22 px header, a 21 px column header and one row per element. A row of
+  single-line cells is 24 px: 2, the 18 px field and 4. Taller cells make the row taller.
+- One column per child of the first element, titled with its label. An element without members has one untitled
+  column, departure [D24](#departures-from-odin). Cells draw the children without labels, 3 px in from their column,
+  and the `×` cell is 22 px. A table is not draggable and has no paging or search field.
+- With several targets a table draws the smaller count and no dashed row.
+- No row or cell records. The table's header has no margins of its own; the table has a field's (3, 3) at every
+  indent.
+- Odin's dump records 18 px rows (43 + 18n) on entries it settles in two frames, before it has measured its rows: an
+  18-row fixture table records 367, while Odin's picture of it shows 24 px rows. Quetz draws 24 px rows everywhere; such
+  records are allowed under `QUETZ`.
+- **Evidence.** The fixtures' tables of class, struct, object and string rows, of 1, 2 and 3 rows: 67, 91 and 115 px on
+  both versions.
+
+### L27
+
+**Collection margins** (extends [L1](#l1)).
+
+- A list at indent 0: (3, 3). At indent 1 or more: (0, 3), so its plain siblings are inset 3 px on the left only.
+  Inside `InlineProperty` content the levels the content reset count for the indent.
+- A list with a decorator: the block (0, 0), its body (3, 3). A null list: (3, 3). A table: (3, 3).
+- Inline editors: `Boxed` (0, 0); `Foldout` with a value (3, 3) closed and (0, 0) open; `Foldout` null (3, 3);
+  `CompletelyHidden` with members (0, 0).
+- **Evidence.** The siblings of nested lists in the production golden masters (over 500 records at +3), and a fixture
+  list of milestones inside a list (71/335).
+
+### L28
+
+**Groups and collections.**
+
+- A `HorizontalGroup` inside an element follows [L8](#l8) with the element as its region; inside `InlineProperty`
+  content the region is the aligned value column (183, 186 inset, 182 on 2022.3).
+- Groups inside managed references, lists inside managed references and managed references in lists follow the rules
+  above with no extra offset.
+- **Evidence.** Over 5,000 group records inside elements, 33 groups and 35 lists inside managed references, and 893
+  managed references in lists, all exact. No project or fixture has a list inside a group column.
+
+### L29
+
+**Collections on Unity 2022.3.**
+
+- Of 1,001 fixture collection records only these differ from 6000.3: the dashed row is 18 px (an open list with no
+  shared row 40), the body of a decorated list at the root is inset (11 records), and the value column starts at 164
+  (182 aligned) with the width rule of [L5](#l5).
+- Odin draws a flat composite row in the body of a decorated, inset list 1 px wider than [L21](#l21) gives, 378 against
+  377. Quetz keeps L21; the records are allowed under D21.
+- An `InlineProperty` host with a `Header` on its first member, in an inset list, is 425 px wide in Odin and 422 in
+  Quetz, as since the inspector core.
 
 ### K1
 
@@ -1495,10 +1795,12 @@ the `Rect`'s own fields; open, the block is 58 px. Their paths are `<rect>.posit
 - A change runs the member's own handlers and every ancestor's `IncludeChildren` handlers.
 - A write through a value entry, such as a drawer's `SmartValue` or a heal, counts as a change. `SmartValue` and
   `WeakSmartValue` on several targets run the handlers after the last target is written.
-- **Interim collections** ([D12](#departures-from-odin)).
+- **Collections** ([K26](#k26), [K27](#k27)).
+  - Adding, inserting, removing, clearing, resizing, a drop, a project's add or remove function and Change Type are
+    structural: the list's or reference's own handlers run too, besides every ancestor's `IncludeChildren` handlers.
   - A change that keeps the size, or the managed reference, is a child change: only `IncludeChildren` handlers run.
-  - A size change or a new managed reference runs the member's own handlers too.
   - A reordered list counts as a child change.
+  - A change inside an element's inline editor is a child change of the host list ([K30](#k30)).
 - **After undo or redo** (A3), an `InvokeOnUndoRedo` handler runs only if its member's value changed. It records no
   undo, so the redo stack survives.
 
@@ -1636,14 +1938,15 @@ targets. After a write from outside, Unity's cached mixed state is cleared befor
 
   | Source | Applies to | Shows a message when |
   |---|---|---|
-  | `InfoBox` | any member: leaves, Unity-drawn fields, composites, buttons, `[ShowInInspector]` members, and collections, managed references and inline editors while Unity draws them (D12) | `VisibleIf` holds, or is not set |
+  | `InfoBox` | any member: leaves, Unity-drawn fields, composites, buttons, `[ShowInInspector]` members, collections, managed references and inline editors | `VisibleIf` holds, or is not set |
   | `ValidateInput` | any member but a button, collections included | the condition returns false |
-  | `Required` | reference-typed members outside collections | Unity-null (a missing reference too), a null or empty string, any other null reference; a value type never fails |
-  | `MinValue`, `MaxValue` | numeric scalars and vectors, serialized or `[ShowInInspector]`, outside collections | the value, or a component, is outside its bound |
-  | `AssetsOnly` | Unity-object members outside collections | a non-null object is not a persistent asset; null is silent, as in Odin ([Q05](#q05)) |
+  | `Required` | reference-typed members and elements, managed references included; on a list, a null list only | Unity-null (a missing reference too), a null or empty string, any other null reference; a value type never fails |
+  | `MinValue`, `MaxValue` | numeric scalars and vectors, serialized or `[ShowInInspector]`, elements and members of managed references included | the value, or a component, is outside its bound |
+  | `AssetsOnly` | Unity-object members and elements | a non-null object is not a persistent asset; null is silent, as in Odin ([Q05](#q05)) |
   | `MinMaxSlider` | its `Vector2` or `Vector2Int` | either component is outside the limits; a min above the max alone is fine ([Q03](#q03)) |
 
-  Inside collections the element rules wait for Quetz's own list drawers.
+  Elements take these rules through their element entry, at any depth inside lists and managed references
+  ([K33](#k33)). An element's message names it `<List> [i]`.
 - **Order.** Faults ([K3](#k3)), then every `InfoBox` in declaration order, then the validators in declaration order
   across kinds ([Q05](#q05)). `MinValue` and `MaxValue` give one message, at the first declared bound: the `MinValue`
   text when both fail ([Q02](#q02)), one line per failing component on a vector, in x, y, z, w order. Each validator
@@ -1778,9 +2081,9 @@ targets. After a write from outside, Unity's cached mixed state is cleared befor
 
 **Decorators and wrappers.**
 
-- **`Title`** items come after the member's `Header`, `Space` and Unity decorators ([Q27](#q27)). On a collection, a
-  managed reference or an inline editor that Unity draws (D12), and on a field whose decorators Unity draws itself
-  (A6), Quetz still draws the `Title`, as it draws the `InfoBox` and `ValidateInput` messages there.
+- **`Title`** items come after the member's `Header`, `Space` and Unity decorators ([Q27](#q27)). On a list the
+  `Title` is drawn above the list block ([L12](#l12)). On a field whose decorators Unity draws itself (A6), Quetz still
+  draws the `Title`, as it draws the `InfoBox` and `ValidateInput` messages there.
 - **`LabelWidth`** sets the label width of its member and the member's children; in a `HorizontalGroup` column it
   replaces the column's own label width ([Q16](#q16)).
 - **`SuffixLabel`** applies once, to the next row its member's field takes ([L16](#l16)). A member's children, an inline
@@ -1794,6 +2097,191 @@ skin ([Spikes.md, I10](Spikes.md#editor-facts-the-attribute-drawers-rest-on)). T
 icons, `SuffixLabel`, the `Title` subtitle, `MultiLineProperty` and `[TextArea]`, the `BoxGroup` label, the
 `AssetSelector` button, the selector rows, the `ValueDropdown` script icon and the toolbar `+`.
 
+### K26
+
+**Size changes from outside.** A list or a managed reference can change shape without a Quetz operation: Unity's
+Duplicate or Delete Array Element, an undo, a project callback, a script.
+
+- On every Layout, a built list whose length differs, on some target, from the length it was built with, and a built
+  managed reference whose id moved, drop their children, which are built again. Built lists and references below a
+  collapsed or hidden node are checked too, parent first.
+- What else runs depends on the cause:
+  - after an undo or a redo: only A3, the handlers whose value changed;
+  - after a project callback that Quetz guards (an `OnTitleBarGUI` body, a confirmed `QuetzEditorGUI.ShowDropdown`
+    pick, a custom add or remove function, a button): the rebuild, no handler;
+  - otherwise, when a target's dirty count moved since the last Layout and is above 0: a structural change of that list
+    or reference, which runs its own handlers and every ancestor's `IncludeChildren` handlers, once per target;
+  - otherwise (a reload, an import, a save): the rebuild only.
+- "Moved", not "rose": a save resets the dirty count to 0, and a reimport after it leaves it there
+  ([Spikes.md, SP7](Spikes.md#editor-facts-the-collections-rest-on)).
+- After a growth from outside of a `[SerializeReference]` list, or of a list whose elements hold managed references, a
+  copy that shares a reference id with another slot is detached ([K29](#k29)), in the undo group of the change.
+- Odin runs no handler for Unity's Duplicate and Delete ([O4](#odin-observations-for-collections)). Quetz does, because
+  catalogs keep their sub-assets through those handlers: a duplicate would otherwise share a sub-asset, and a delete
+  orphan one. A handler that clones or destroys without Undo then leaves, after Ctrl+Z, a loose clone or a Missing entry
+  ([K27](#k27)).
+
+### K27
+
+**List operations.**
+
+- **One undo step per operation,** named `Add Element`, `Insert Element`, `Remove Element`, `Move Element`,
+  `Clear Collection`, `Set Collection Size` or `Drop Objects` (`Change Type` for a managed reference, [K29](#k29)). It runs
+  after every tree applied its writes, in the same event, through a single-target `SerializedObject` per target and its
+  `ApplyModifiedProperties`, where `OnValidate` runs. The list's children are built again on the next Layout.
+- **Handlers.** Every operation but a move is structural ([K9](#k9)).
+- **Remove** deletes until the size dropped
+  ([Spikes.md, SP2](Spikes.md#editor-facts-the-collections-rest-on)), so `OnValidate` cannot refill a slot that a first
+  delete only set to null.
+- **`+`** appends the [Q13](#q13) default to each target's own list ([Q34](#q34)): a class is constructed with its
+  initializers, through a non-public constructor too, or left uninitialized without one; a Unity object is null; a
+  `[SerializeReference]` element is added only when the type picker confirms. A composite is written whole through
+  `boxedValue`; where that fails, each child is reset and the instance's leaves written
+  ([Spikes.md, SP4](Spikes.md#editor-facts-the-collections-rest-on)). The copy `InsertArrayElementAtIndex` makes is
+  replaced, or kept and detached for `AddCopiesLastElement` ([K29](#k29)).
+- **`Set Collection Size`**: growth fills the new slots with defaults, `[SerializeReference]` slots with null; a shrink
+  removes from the end.
+- **Drops** insert at the gap, or append on the header (D3). The wrong type, a scene object where the element's object
+  field refuses one (a list of an asset, `AssetsOnly`), and a row from another list (D19) are refused. A GameObject gives
+  its component of the element type.
+- **Shared rows.** With several targets the rows drawn are the smallest per-target length. Unity's `arraySize` of a
+  `List<T>` over several targets is the first target's ([Spikes.md, SP9](Spikes.md#editor-facts-the-collections-rest-on)).
+- **Undo after a project's repair.** Ctrl+Z restores the array, not what a handler or `OnValidate` did without Undo.
+  After `×`, `Clear Collection` or a shrink on a catalog whose handler destroys the removed sub-assets without Undo,
+  Ctrl+Z brings the entries back as Missing references, and a save writes them as `{fileID: 0}`. After a drag-in, the
+  handler's clone stays loose in the file. An `OnValidate` catalog refills the emptied slots with blank entries. Odin's
+  Inspector does the same ([O5](#odin-observations-for-collections)). The owner of such a catalog should make its handler
+  drop Missing entries, or record its destroys and clones with `Undo`.
+
+### K28
+
+**Lists whose structure belongs to the project.** A list with a void `CustomAddFunction` or a
+`CustomRemoveElementFunction` belongs to the project: its functions add and remove the elements, and often create or
+destroy sub-assets and save.
+
+- The functions run on each target's own owner, inside the guard of [K26](#k26), and the target is then set dirty and
+  read again. A static void add runs once. Odin runs a void add on the first target only
+  ([O1](#odin-observations-for-collections)); Quetz runs it on every target, as D9 does for a returning add.
+- Quetz records no undo step of its own around them. An undo step could restore the array, not the sub-assets the
+  function created or destroyed: it would orphan a sub-asset after an add and leave a Missing entry after a remove. Odin
+  records none around a void add either; around a remove it records one, departure [D22](#departures-from-odin).
+- `Set Collection Size` is disabled, with Odin's text `Set Collection Size - disabled by '<return type> <name>'`.
+  `Clear Collection` runs the remove function for each element, last first. Drops are refused. The rows' object fields
+  are drawn without Unity's array-element menu items; writes still go through the element's property. Departure
+  [D23](#departures-from-odin).
+
+### K29
+
+**Managed references.**
+
+- **Header** ([Q37](#q37), [L24](#l24)): with a value, a foldout, the class icon and `<Type> (<FieldType>)`; null,
+  `None (<FieldType>)`; types differing between targets, `— Conflict (<FieldType>)` ([Q34](#q34)); a type that no longer
+  loads, `Missing (<FieldType>)` and a warning box, departure [D18](#departures-from-odin). The last three have no
+  foldout. Type names are `Declaring.Name`, without the namespace; the record's `managedType` is the full name. The
+  foldout stays clickable when disabled (D4).
+- **Picker.** Only the arrow at the type cell's right opens it, never under `HideReferenceObjectPicker` or `ReadOnly`.
+  Candidates follow [Q37](#q37), found when it opens and kept per field type. `None` first, then a flat list in ordinal
+  order, with a search field always. Escape, or closing without a pick, changes nothing. `Change Type` in the context
+  menu opens it under the type cell, or under the header row when no type cell is drawn ([Q33](#q33)).
+- **Change Type** writes one new instance per target, through each target's own `SerializedObject`, in one undo step
+  `Change Type`. On a type conflict the picked type goes to every target. A type without a parameterless constructor is
+  created uninitialized.
+- **Children** are the members of the first target's runtime type.
+- **Never a shared id.** A copy (`AddCopiesLastElement`, a returning custom add of a reference, a detach) is a new
+  instance of the source's runtime type, filled field by field. Each reference inside it becomes a new instance, and
+  references shared inside the copied element stay shared inside the copy only
+  ([Spikes.md, SP3](Spikes.md#editor-facts-the-collections-rest-on)).
+- **Detach.** After Unity copies an element (`InsertArrayElementAtIndex`, a growth of `arraySize`, a duplicate from
+  outside, [K26](#k26)), every reference in the copy whose id another slot of the object holds is replaced by such a
+  copy, in the same undo group. For a list that grew outside Quetz, the elements are taken in order, and an id held
+  outside the list or by an earlier element marks the copy; references shared across its elements are split then. A
+  failure is logged once and leaves Unity's copy as it is.
+- **Missing types** (D18) are read per target when the objects change. Unity reports such a slot with id −2, so the slot
+  is found in the asset's text ([Spikes.md, SP5](Spikes.md#editor-facts-the-collections-rest-on)). Quetz never writes it.
+  In an object that is not a text asset the slot shows Odin's null look.
+- **Aliases.** A slot that holds the object an earlier visible slot of the same pass holds is drawn as Odin's 25 px
+  reference box: closed, greyed, `Reference to <the first slot's path>` with Odin's `$i` element steps, recorded
+  `reference`. The first slot is the editable one; giving it another type ends the alias.
+- **Prefab instances and variants.** Inside a reference's value, overridden members keep Unity's bold label, blue bar
+  and Revert, departure [D25](#departures-from-odin).
+
+### K30
+
+**Inline editors.**
+
+- **Members** are drawn by a nested Quetz tree: no Script row and no header ([Q21](#q21)), in the host's expansion
+  namespace. When Unity would pick a project or package editor for the object, not a fallback, that editor draws
+  instead: a `QuetzEditor` subclass as a nested tree, any other IMGUI editor through its `OnInspectorGUI`. An editor with
+  only UI Toolkit falls back to the nested tree, logged once.
+- **Lifetime.** A nested tree is made only when its members draw (visible, on the current page, open), and kept per host
+  tree, node and object set. It is dropped after 60 host Layouts without a draw or when an object dies, and disposed with
+  the host tree. A catalog of a hundred entries therefore does not make a hundred editors.
+- **Recursion.** An object that a tree up the host chain already draws, the root included, or a depth over 8, gets the
+  object field only, logged once.
+- **Several targets.** One nested tree when every target holds the same object, or objects of one type; otherwise the
+  object field only.
+- **Modes.** `Boxed`: a box whose header row holds the foldout, the label and the object field, collapsed by default.
+  `Foldout`: the object field's row as a foldout, the members one level deeper. `CompletelyHidden`: the members only.
+  `Expanded = true` starts open. `ReadOnly` stays expandable ([K16](#k16)).
+- **Changes inside** reach the host: each change the nested tree applies is a child change of the host node, so the
+  host list's `IncludeChildren` handlers run ([Q15](#q15)). A plain editor's writes are seen through the objects' dirty
+  counts.
+- Dumps draw nested trees and never record them: their heights reach the host's records ([L25](#l25)).
+
+### K31
+
+**`Searchable`** ([Q32](#q32)).
+
+- A query matches as a subsequence. A lowercase letter matches either case, an uppercase one only at the start of a
+  word.
+- An element's text holds its child values, recursively, its member names and its type's full name. An inline-editor
+  element of any mode matches by its object's name only. The texts are built again only when the query or the objects
+  change.
+- While filtering: the count reads `n / m Items`, `+` and the drag handles are hidden, matching rows stay collapsed,
+  paging pages the matches, and a list with no match loses its foldout.
+
+### K32
+
+**Several targets in collections** ([Q34](#q34)).
+
+- **Lists.** The header reads `a / b items`. The shared rows, the smallest per-target length, are drawn, then the dashed
+  row ([L20](#l20)). `+` appends to each target's own list; `×` on row i removes element i from every target that has
+  one; the drag handles are hidden while the lengths differ.
+- **Managed references.** Types that differ read `— Conflict (<FieldType>)` with no foldout, and Change Type writes the
+  picked type to every target ([K29](#k29)).
+- **Inline editors** ([K30](#k30)) and the project's add functions ([K28](#k28), D9) as above.
+
+### K33
+
+**Element attributes.**
+
+- Every element of a list shares one element entry: the list's attributes, less those marked
+  `[DontApplyToListElements]`, `TableList` and `ListDrawerSettings`, plus the element type's class-level attributes. That
+  is how `ReadOnly`, `MinValue`, `MaxValue`, `Required`, `AssetsOnly`, `InlineEditor`, `InlineProperty` ([Q10](#q10)),
+  `HideReferenceObjectPicker`, `HideLabel`, `PreviewField` and the value drawers reach the elements.
+- Unity's `Header`, `Space` and `Tooltip` stay on the element entry for the record, and no element draws them.
+- **Messages** ([K19](#k19)). Elements take every validator not marked `[DontApplyToListElements]`; the list keeps
+  `InfoBox`, `ValidateInput`, and `Required` for a null list. An element's message names it `<List> [i]`:
+  `Required Elements [1] is required`.
+- **Clamping** ([K21](#k21)) applies to elements and to members inside managed references, at any depth.
+- **Conditions** inside an element follow [K3](#k3) with the element as parent. A hidden member's decorators are not
+  drawn inside elements and inline hosts either ([Q29](#q29)).
+
+### K34
+
+**Expansion and list state.**
+
+- **Expansion** ([Q31](#q31)). A node that starts open (`ListDrawerSettings.DefaultExpandedState`,
+  `InlineEditor(Expanded = true)`) and is closed stays closed: the store keeps its closed key. An empty list has no
+  foldout and reads `Empty`; its stored state applies once it has rows. `+` never changes it. The expand-all toggle opens
+  or closes the rows of the current page.
+- **Per tree**, keyed by the list's path, for the tree's lifetime and across rebuilds of its nodes: the page index,
+  clamped to the pages there are, the search query and a drag in progress. None of them is saved.
+- **Table columns.** Widths per tree and list, draggable, scaled to fill the table, never saved.
+- **Defaults** are one set of constants, the reference machine's ([Q12](#q12)): pages of 15, paging hidden while
+  collapsed or with one page, the foldout hidden while empty, the item count shown, no index labels, closed by default,
+  zebra rows of 0.235 and 0.200 on the dark skin and 0.839 and 0.788 on the light one, no paging in tables.
+
 ## Departures from Odin
 
 **Accepted with the plan**, before the observations:
@@ -1803,7 +2291,7 @@ icons, `SuffixLabel`, the `Title` subtitle, `MultiLineProperty` and `[TextArea]`
 | A1 | No show/hide or foldout animation | Animates foldouts for 0.13 s | [Q12](#q12), [Q21](#q21) |
 | A2 | Unity's standard object field and object selector | Its own field with pencil and picker buttons, and `— Conflict (<Type>)` for mixed values | [Q36](#q36) |
 | A3 | `InvokeOnUndoRedo` handlers fire only when their own value changed | Every such handler fires on every undo and redo, even for an unrelated object | [Q15](#q15) |
-| A4 | A Unity object field whose type has only a UI Toolkit drawer is an object field | Not observed for a Unity object field (Q26, Left). A non-object type is hosted over a reserved row in the Inspector window and breaks a plain IMGUI host, see D6 | [Q26](#q26) |
+| A4 | A Unity object field whose type has only a UI Toolkit drawer is an object field | Reserves a 19 px row for the UI Toolkit element: observed on 6000.3 for a Cinemachine 3 `NoiseSettings` field inside a managed reference (2026-12-11). A non-object type is hosted over a reserved row in the Inspector window and breaks a plain IMGUI host, see D6 | [Q26](#q26) |
 | A5 | `OnValueChanged` runs in the same GUI event, right after `ApplyModifiedProperties` | Runs on the next draw | [Q15](#q15) |
 | A6 | On a field with both a Unity decorator and a Unity attribute drawer, Quetz's messages are drawn above the `Header` that Unity draws | Not observed for an attribute drawer; on a leaf with a type-bound Unity drawer, decorators stay above messages | [Q05](#q05) |
 
@@ -1818,7 +2306,7 @@ icons, `SuffixLabel`, the `Title` subtitle, `MultiLineProperty` and `[TextArea]`
 | D5 | Validation runs on every target and shows the first failing target's message | Runs `ValidateInput`, `Required` and `MinValue` on the first target only, on both Unity versions | [Q06](#q06), [Q34](#q34) |
 | D6 | A non-object type with only a UI Toolkit drawer is drawn by Quetz's own drawers | Hosts the UI Toolkit element in the Inspector window; breaks a plain IMGUI host | [Q26](#q26) |
 | D7 | Not carried over: the quaternion draw-mode switch and presets, `Customize Type`, `Resolve type conflict`, `Open in new inspector` | Offers them in the context menu | [Q24](#q24), [Q33](#q33) |
-| D8 | A null element in a `CompletelyHidden` inline-editor list gets a visible object-field row | Draws it about 6 px high | [Q13](#q13) |
+| D8 | A null element in a `CompletelyHidden` inline-editor list gets a visible object-field row. A null `CompletelyHidden` member that is not a list element draws nothing, as in Odin | Draws the element about 6 px high | [Q13](#q13), [L25](#l25) |
 | D9 | A returning `CustomAddFunction` runs once on each target's own instance | Runs once per target, always on the first target's instance | [Q14](#q14) |
 | D10 | With several targets, `EnumToggleButtons` show Unity's mixed state | Shows the first target's value with no mixed state | [Q20](#q20) |
 
@@ -1827,7 +2315,7 @@ icons, `SuffixLabel`, the `Title` subtitle, `MultiLineProperty` and `[TextArea]`
 | Id | Quetz | Odin | Answer |
 |---|---|---|---|
 | D11 | Drawing a `LayerMask` never writes, also when the mask has bits on unnamed layers | Dirtied such masks on draw: a config of a production project, and the fixture prefab whose mask is `~0` | [K7](#k7) |
-| D12 | For now, lists, arrays, managed references and `InlineEditor` members in an activated type are drawn by Unity's property field, with Quetz's visibility and label | Its own list, managed-reference and inline-editor drawers | [K9](#k9) |
+| ~~D12~~ | ~~For now, lists, arrays, managed references and `InlineEditor` members in an activated type are drawn by Unity's property field, with Quetz's visibility and label~~ | ~~Its own list, managed-reference and inline-editor drawers~~ | Retired on 2026-12-11: Quetz draws them itself ([L20](#l20)–[L29](#l29), [K26](#k26)–[K34](#k34)) |
 
 **Accepted with the attribute drawers** (2026-12-10); D13 and D14 were proposed with the inspector core:
 
@@ -1837,6 +2325,22 @@ icons, `SuffixLabel`, the `Title` subtitle, `MultiLineProperty` and `[TextArea]`
 | D14 | `HorizontalGroup`'s `MarginLeft` and `MarginRight` are ignored: on 6000.3 a (10, 10) row's two columns are 212.5 px wide, at 18 and 233.5 | Applies them: 28/202.5 and 243.5/202.5 on 6000.3, 28/201 and 242/201 on 2022.3. On 2022.3 the row then passes no left margin out and sits at 18/425 where Quetz's, like any plain row, is inset to 21/422. No project sets them | [L8](#l8) |
 | D15 | `MinMaxSlider` is Unity's slider: dragging the bar between the thumbs moves both | A click left or right of the centre moves one thumb | [Q03](#q03) |
 | D16 | An `InlineProperty` host over a `HorizontalGroup` of several columns stays inside the inspector: its row takes the 263 px value column, columns 85.67 wide | Lays the row out 333 px wide from x 183, past the inspector's edge, columns 109 wide | [L9](#l9), [L15](#l15) |
+
+**Accepted with the collections**: D17–D23 on 2026-12-10, before they were built; D24 and D25 on 2026-12-11. D22 rests on
+the observation with Odin's undo on ([O2](#odin-observations-for-collections)); an earlier reading of Odin without undo
+had made it look unneeded.
+
+| Id | Quetz | Odin | Answer |
+|---|---|---|---|
+| D17 | An empty array that shares its instance with another member, such as a C# `Array.Empty<T>()` initializer or an empty array Unity shares, is drawn as the ordinary empty list it is | Draws a collapsed 25 px reference box with no decorators or messages and zero margins | [L20](#l20), [L23](#l23) |
+| D18 | A managed reference whose type no longer loads shows `Missing (<FieldType>)` and, below it, the warning box `Missing type <namespace.class>, <assembly>: kept as is until another type is picked.` Nothing is written, and the type picker stays | Draws a null reference, 18 px | [K29](#k29) |
+| D19 | A row dragged from another list is refused | Not observed | [Q30](#q30) |
+| D20 | Not carried over, beyond D7: the vector presets of a row's menu, and `Change Type` on the header of a `[SerializeReference]` list | Offers them | [Q33](#q33) |
+| D21 | A list row stays inside the inspector when its content is wider | Widens the row past the inspector's edge, in three production projects | [L21](#l21) |
+| D22 | No undo step of Quetz's own around a void `CustomAddFunction` or a `CustomRemoveElementFunction`: the project's function owns the change | Records one around a custom remove, whose Ctrl+Z brings the entry the function destroyed back as a Missing reference; none around a void add | [O2](#odin-observations-for-collections), [K28](#k28) |
+| D23 | A list whose structure belongs to the project refuses drops, its `Clear Collection` runs the remove function for each element, and its rows offer no Unity array-element items | Accepts a drop without the add function, so another file's entry lands in the list; clears without the remove function, orphaning every sub-asset; its own row menu has no Unity array-element items either | [O3, O8](#odin-observations-for-collections), [K28](#k28) |
+| D24 | A `TableList` row of an element without members (an object, a string, a number) shows the element's value | Draws the row empty, with only the `×` | [L26](#l26) |
+| D25 | Inside a `[SerializeReference]` value of a prefab instance or variant, an overridden member keeps Unity's bold label, blue bar and Revert, and the reference's record carries Unity's own override flag | Flags only a new or retyped reference | [L23](#l23), [K29](#k29) |
 
 ## Checks left for a person
 
@@ -1901,6 +2405,31 @@ in-memory copies or a throwaway branch.
       icon, the toolbar `+` and the text styles should follow without a domain reload ([K25](#k25)).
 14. **Culture** ([K19](#k19)). On a machine whose culture writes a decimal comma, compare the numbers in messages with
     Odin's.
+15. **Collections.** In a project with Odin removed, next to Odin's gallery pictures of the collection fixtures, on both
+    skins:
+    - Right-click a list header, a row, a row of a list whose structure belongs to the project, a managed-reference
+      header and an object field ([Q33](#q33)). Under Odin, check whether a real right-click on a row adds Unity's
+      `Duplicate Array Element` and `Delete Array Element` ([O8](#odin-observations-for-collections)).
+    - Drag with the mouse: reorder rows, drag assets in, drop on the title of a non-empty list's header and of a
+      collapsed one, and drag a row to another list ([Q30](#q30)). Under Odin, drag a sub-asset of another catalog onto a
+      list with a void `CustomAddFunction` ([O3](#odin-observations-for-collections)).
+    - Pick a type with one real click in the type popup, search it, pick `None`, close it with Escape; open it from
+      `Change Type`, also on a reference under `HideReferenceObjectPicker` ([Q13](#q13), [Q37](#q37)). Pick an entry with
+      the mouse in a catalog's two-type title-bar dropdown.
+    - The look of the list header (border, count, `+`, paging `◄ [1] / 2 ►`, expand-all, search field), the rows
+      (zebra, `ElementColor`, `≡`, `×`) and the header box 15 px in at indent 1; the managed-reference header (class icon,
+      `None`, the conflict dash, `Missing` with its box, the reference box of an alias); the `Boxed` box, its header
+      band, the foldout arrows and the label width inside a box; a table's borders, zebra, header band, `×` and cell
+      insets ([Q12](#q12)).
+    - Type in a search field, use the paging buttons and expand-all, and the `Set Collection Size` window with Return and
+      Escape; press the Duplicate and Delete shortcuts on a focused row.
+    - Drag a table's column divider, right-click its column header, type in a cell and use a cell's object picker.
+    - Restart the editor with lists and elements expanded ([Q31](#q31)).
+    - A custom editor drawn inline, a self-referencing inline editor's header, and the prefab bold of an inline header
+      label.
+    - On a catalog whose handler destroys removed entries, `×` then Ctrl+Z, and the same under Odin ([K27](#k27)).
+    - A prefab variant whose component holds `[SerializeReference]` values: open it in the Inspector, override a member
+      inside a value and revert it from the field's menu ([D25](#departures-from-odin)).
 
 ## Fixture gaps
 
@@ -1910,24 +2439,23 @@ Additions that would close the open parts above:
   - `PropertyOrder` ties across inheritance.
   - `[field: HideIf]`.
   - `InspectorName` on a `[ShowInInspector]` property.
-- **Lists ([Q11](#q11), [Q12](#q12), [Q13](#q13), [Q14](#q14)).**
-  - An inline-editor list in Boxed or Foldout mode with `ListElementLabelName`.
-  - A `TableList` longer than 15 rows.
+- **Lists ([Q11](#q11), [Q13](#q13), [Q14](#q14), [L28](#l28)).** The collection fixtures of 2026-12-11 closed the
+  table over 15 rows, the void `CustomAddFunction` and the struct candidate of a `[SerializeReference]` field (Unity
+  cannot hold a struct there). Still open:
+  - An inline-editor list in Boxed or Foldout mode with `ListElementLabelName`, compared with Odin.
   - A field initializer on `NoDefaultConstructor`.
-  - A `[SerializeReference]` array and a struct implementing `IShape`.
-  - A void `CustomAddFunction`.
-  - A last element sharing a sub-reference.
+  - A last element sharing a sub-reference, copied by Odin.
+  - A list in a `HorizontalGroup` column; a table below indent 0, in a group column, with a `SuffixLabel`, or of
+    `[SerializeReference]` elements.
+  - A managed-reference alias ([K29](#k29)) that is a labelled member, whose first slot's path runs through a group, or
+    that only some targets hold.
 - **Other members ([Q17](#q17), [Q22](#q22), [Q26](#q26)).**
   - A deterministic, sorted sprite list for `ValueDropdown`.
   - A component fixture with runtime `[ShowInInspector]` values.
-  - A UI Toolkit-only drawer nested in a composite and in a list.
+  - A UI Toolkit-only drawer of a non-object type nested in a composite and in a list.
 - **Inline editors ([Q21](#q21)).**
   - `DrawHeader = true`.
   - Full-editor and preview modes.
-  - An inlined type with a custom editor.
-- **Context ([Q15](#q15), [Q30](#q30)).**
-  - A second object list to drag between.
-  - A struct-valued member with a shallow `OnValueChanged`.
 - **Attribute drawers.** The 2026-12-10 fixtures answered the validation gaps above (coupled bounds in both orders,
   `MinValue` before `ValidateInput`, wrapping messages, second-target pairs, a `Header` with `Range` and a message), a
   flattened `AssetSelector` and a default `PreviewField`. Not settled by any dump yet:
@@ -1942,13 +2470,11 @@ Additions that would close the open parts above:
   - How Odin shows a text it cannot evaluate ([K3](#k3)).
   - Messages of more than two lines on 2022.3, and a `Header` inside an `InlineProperty` host on 2022.3, which Odin
     records 425 px wide and Quetz 422.
-  - A `Title` on an `InlineProperty` `HideLabel` member as a MonoBehaviour's first root block, which Odin records at
-    15/431, inside an entry with collections.
+  - A `Title` on an `InlineProperty` `HideLabel` member that holds a list, as a MonoBehaviour's first root block: Odin
+    records it at 15/431 and Quetz at 18/428. One production sample, allowed as a fix-list row; the forms with only one
+    of the two traits match.
   - A `BoxGroup` after fractional message boxes: whether a group restarts the fraction at its own rounded origin, and
     a `HorizontalGroup` row whose columns end on different fractions ([L11](#l11)). One sample, out of the gate, differs
     by 1 px.
-  - The value state of an `AnimationCurve` or `Gradient` field on a type default: Odin records `none`, Quetz
-    `nullReference`.
   - A `ValueDropdown` on a composite or vector member, and an `@` condition that returns neither a bool nor a value
     [Q04](#q04) covers.
-  - The message of a `MinValue` inside a managed reference, which waits for Quetz's managed-reference drawers.

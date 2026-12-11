@@ -30,9 +30,22 @@ What works today:
   - `MinMaxSlider`, `ValueDropdown`, `AssetSelector`, `PreviewField`, `EnumToggleButtons`, `MultiLineProperty`, Odin's
     drawing of Unity's `[TextArea]`, `SuffixLabel`, `LabelWidth` and `Title`;
   - `VerticalGroup`, `BoxGroup`, `ButtonGroup` and `TitleGroup`, with nested group paths such as a row of columns.
+- Collections, on top of both:
+  - lists and arrays with the `ListDrawerSettings` options of the API: paging, item count, index and element labels, zebra rows
+    and `ElementColor`, the title-bar host, custom add and remove functions, drag-reorder, drops onto the list, a
+    `Searchable` filter, and the header menu with `Set Collection Size` and `Clear Collection`; one undo step per
+    operation;
+  - `TableList`;
+  - `[SerializeReference]` fields: the polymorphic header, a searchable type picker, `Change Type`, copies that never
+    share a reference id, a box for a type that no longer loads, and Odin's reference box for an aliased value;
+  - `InlineEditor` in its Boxed, Foldout and CompletelyHidden modes, drawn by nested Quetz trees, or by the object's own
+    custom editor;
+  - the element rules: attributes and validators apply to elements and inside managed references, and group rows work
+    inside elements;
+  - several targets with lists of different lengths or references of different types.
 
-  They are matched against Odin's golden masters of the parity fixtures and, outside collections, of three production
-  projects ([`Documentation~/GoldenMaster.md`](Documentation~/GoldenMaster.md)); the departures are listed in
+  They are matched against Odin's golden masters of the parity fixtures and of four production projects, collections
+  included ([`Documentation~/GoldenMaster.md`](Documentation~/GoldenMaster.md)); the departures are listed in
   [`Documentation~/Decisions.md`](Documentation~/Decisions.md#departures-from-odin).
 - The Odin golden-master dumper, which records what Odin draws, and the Quetz side: a Quetz dump, a tolerant compare
   between the two, and **Inspect All**, which draws every activated object and reports anything drawing must not do
@@ -51,10 +64,7 @@ What works today:
 
 What is not there yet:
 
-- Phase 4: lists, arrays, managed references and `InlineEditor` members are still drawn by Unity's property field, with
-  Quetz's visibility and label ([D12](Documentation~/Decisions.md#departures-from-odin)). Everything inside them waits
-  for Quetz's own drawers: the attributes on their elements, the validators that apply per element, and a row of group
-  columns inside list elements.
+- `Paste Element` in a list header's menu, and dragging rows between lists.
 - Pixel parity with Odin, and the performance budgets.
 
 ## Install

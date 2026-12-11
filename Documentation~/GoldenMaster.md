@@ -149,7 +149,7 @@ they work once Odin is gone. Their menu entries are under **Tools ▸ Quetz**:
 |---|---|
 | Golden Master ▸ Dump Quetz (Whole Project) | Draws every object the Odin dump would record, with Quetz, and writes the same records |
 | Golden Master ▸ Dump Quetz (Selected Assets) | The same for the selected assets, prefabs, scenes or folders, without type defaults |
-| Golden Master ▸ Compare Odin and Quetz Dumps... | The tolerant compare below, over every entry (scope `all`, phase 3, without an oracle), with a report |
+| Golden Master ▸ Compare Odin and Quetz Dumps... | The tolerant compare below, over every entry (scope `all`, phase 4, without an oracle), with a report |
 | Inspect All | Draws every activated object and reports anything that drawing must not do |
 
 ### Quetz dump
@@ -174,9 +174,12 @@ objects. It differs in these ways:
     other install gives the plain version.
   - `settings` holds `Quetz.ShowScriptField`, `Quetz.ExpandFoldoutByDefault`, `Quetz.ExpansionPersistence`,
     `Quetz.FoldoutAnimation`, `Quetz.UnityInternalsDegraded` and `Quetz.CanSkipDecorators`.
-- **Lists that Unity draws.** For now Unity's property field draws lists ([Decisions.md, D12](Decisions.md#departures-from-odin)).
-  Unity remembers each list's `isExpanded` per script class in `Library/InspectorExpandedItems.asset`, and a list opens
-  as that file says. Delete the file, with no editor open, before dumping either side.
+- **Collections.** The forced pass opens lists, their first page only, managed references and tables, and never an
+  inline editor, as Odin's does. A table's rows are drawn but neither recorded nor counted as drawn, as in Odin's
+  records. An inline editor's members are drawn by a nested tree, which is not recorded: its height reaches the inline
+  editor's record ([Decisions.md, L25](Decisions.md#l25)).
+- **Unity's remembered foldouts.** A field that Unity draws keeps its `isExpanded` per script class in
+  `Library/InspectorExpandedItems.asset`. Delete the file, with no editor open, before dumping either side.
 
 ### The recorder
 
@@ -202,23 +205,39 @@ drawing stored:
     inside a disabled composite and on a get-only property, so the compare ignores it.
   - `guiEnabled`, which only Quetz writes, is `GUI.enabled` as the node starts drawing. The Odin bridge writes false.
 - **`valueState`,** when several targets disagree:
-  - `referenceValueConflict` for a Unity object;
+  - `referenceValueConflict` for a Unity object, and for a managed reference whose runtime types differ;
   - `primitiveValueConflict` for a primitive, string, enum or struct (vectors included), and for an `AnimationCurve`
     or a `Gradient`;
+  - `collectionLengthConflict` for lists of different lengths;
   - `none` for a class composite.
 
-  Otherwise a null reference is `nullReference` (a string never is) and anything else `none`. Targets disagree when
-  their own values differ ([Decisions.md, K15](Decisions.md#k15)).
-- **`prefabOverride`** is set only on leaf-level records: leaves, the components of vectors and of `Rect` parts, and
-  fields Unity draws that are not composites. Compound records write false. So do `LayerMask` and `Quaternion` leaves,
-  which Odin never flags: it resolves them with child values it does not draw.
-- **Context menus.** Only the `composite` role is recorded, with no items, because Quetz adds none to Unity's menu
-  ([Decisions.md, Q33](Decisions.md#q33)). The candidate is the first drawn composite in the forced pass whose property
-  is a generic one with visible children, and whose type is neither one of Unity's value types nor a collection. Odin
-  resolves a collection type's children as entries, so it never picks one. The list roles wait for Quetz's list
-  drawers.
-- `managedType`, `targetManagedTypes`, `targetCounts` and `listCount` are written for `managedRef` and `list` records
-  as Odin writes them. `value` is information only.
+  Otherwise a null reference is `nullReference` (a string never is, nor an `AnimationCurve` or a `Gradient`, which
+  Odin records as `none`), a managed reference that an earlier slot of the pass holds too is `reference`
+  ([Decisions.md, K29](Decisions.md#k29)), and anything else `none`. Targets disagree when their own values differ
+  ([Decisions.md, K15](Decisions.md#k15)). An empty array that another member shares is `none`: Odin's `reference` there
+  is departure D17.
+- **`prefabOverride`** is set on leaf-level records: leaves, the components of vectors and of `Rect` parts, and
+  fields Unity draws that are not composites. On a list record it is the flag of the list's `Array.size`, so it marks a
+  length changed from the prefab ([Spikes.md, SP6](Spikes.md#editor-facts-the-collections-rest-on)). On a
+  managed-reference record it is the property's own flag, also true when only a member inside is overridden, and leaves
+  inside a managed reference record Unity's flag too (departure D25). Other compound records write false. So do
+  `LayerMask` and `Quaternion` leaves, which Odin never flags: it resolves them with child values it does not draw.
+- **Elements.** An element's path ends in `[i]`; only the rows of page 1 are recorded. Its label and `labelHidden`
+  follow [Decisions.md, L22](Decisions.md#l22), its messages name it `<List> [i]`, and its attributes include the
+  list's Unity decorators, which it does not draw ([Decisions.md, K33](Decisions.md#k33)).
+- **`expanded`** of lists, tables and managed references follows [Decisions.md, L23](Decisions.md#l23).
+- **Context menus.** Three roles are recorded:
+  - `composite`, with no items, because Quetz adds none to Unity's menu ([Decisions.md, Q33](Decisions.md#q33)). The
+    candidate is the first drawn composite in the forced pass whose property is a generic one with visible children,
+    and whose type is neither one of Unity's value types nor a collection. Odin resolves a collection type's children as
+    entries, so it never picks one.
+  - `listHeader` and `listRow`: the first drawn list header and the first drawn row per type, a table's header
+    included, with the items Quetz adds: `Set Collection Size`, a separator and `Clear Collection` on a header,
+    `Change Type` on a managed-reference row, each written ` (disabled)` where it is.
+- `listCount`, `targetCounts`, `targetManagedTypes`, `managedType` and the `list*` fields are written for `list` and
+  `managedRef` records as Odin writes them, the per-target ones read live from each target. A null list that Unity
+  serializes is recorded with `listCount` 0, as Odin does; only a null `[SerializeReference]` list records −1. `value`
+  is information only.
 - `messages` holds the member's drawn messages ([Messages](#messages)).
 
 ### Messages
@@ -250,14 +269,15 @@ against a hand-kept oracle.
 ### Tolerant compare
 
 ```
-Unity [-batchmode -nographics] -projectPath <project> -executeMethod PD.QuetzInspector.Editor.Diagnostics.GoldenMasterDiff.RunFromCommandLine -gmOdin <file> -gmQuetz <file> [-gmScope gate|fixtures|all] [-gmPhase 2|3] [-gmAllow <tsv>] [-gmExpect <txt>] [-gmMessages <tsv>] [-gmReport <stem>] [-gmModelOnly] [-gmQuit]
+Unity [-batchmode -nographics] -projectPath <project> -executeMethod PD.QuetzInspector.Editor.Diagnostics.GoldenMasterDiff.RunFromCommandLine -gmOdin <file> -gmQuetz <file> [-gmScope gate|fixtures|all] [-gmPhase 2|3|4] [-gmAllow <tsv>] [-gmExpect <txt>] [-gmMessages <tsv>] [-gmReport <stem>] [-gmModelOnly] [-gmQuit]
 ```
 
 It runs inside the project whose dumps it reads, because the census rule and the editor mapping look at that project's
 types. Batch mode is fine. Paths are taken relative to the project root. The exit code is 0 for PASS, 1 for FAIL and 2
 when the compare could not start. The report is `<stem>.md` for people and `<stem>.json` for machines, by default
-`Library/QuetzInspector/GoldenMaster/diff-<Quetz file name>`. `-gmScope` defaults to `gate`, `-gmPhase` to 3, and
-`-gmModelOnly` leaves geometry out.
+`Library/QuetzInspector/GoldenMaster/diff-<Quetz file name>`. `-gmScope` defaults to `gate`, `-gmPhase` to 4, and
+`-gmModelOnly` leaves geometry out. The migration wizard's verify step runs the same compare at phase 4
+([Migration.md](Migration.md#verify-after)).
 
 - **Inputs.** The allowlist, the oracle and the expect file are UTF-8 with or without a byte order mark; a byte that is
   not UTF-8 reads as U+FFFD. Every input is read before anything is compared. An input that cannot be read is exit 2,
@@ -268,9 +288,9 @@ when the compare could not start. The report is `<stem>.md` for people and `<ste
 - **Header.** `schema`, `inspectorWidth`, `unity` and `scope` must be equal. `commit`, `branch` and
   `workingTreeDirty` are reported. `tool`, `toolVersion`, `settings`, `generatedUtc` and `project` are ignored.
 - **Scopes.**
-  - `gate`: Odin's entries outside the parity fixtures that have no error and no `list`, `managedRef` or
-    `inlineEditor` record in either pass of either dump. They get the full comparison.
-  - `fixtures`: the parity fixtures. Entries without collections get the full comparison; the others only their
+  - `gate`: Odin's entries outside the parity fixtures that have no error. They get the full comparison. Before phase 4
+    the entries with a `list`, `managedRef` or `inlineEditor` record in either pass of either dump are left out.
+  - `fixtures`: the parity fixtures, compared in full. Before phase 4 the entries with collections get only their
     depth-0 records outside collection subtrees, on the model.
   - `all`: every entry, compared in full. This is for diagnosis.
 - **Entry set.** Every entry whose type passes the scope's type filter, entries with collections included, is matched
@@ -282,24 +302,28 @@ when the compare could not start. The report is `<stem>.md` for people and `<ste
   - Quetz's footer must show 0 `unsettled` and no `cancelled`.
 - **Properties.** Each pass is matched by `path`; a missing or an extra record fails.
   - **Compared exactly:** `unityPath`, `kind`, `depth`, `siblingIndex`, `groupKind`, `groupId`, `valueType`,
-    `managedType`, `label`, `labelHidden`, `visible`, `valueState`, `prefabOverride` and `expanded`.
+    `managedType`, `label`, `labelHidden`, `visible`, `valueState`, `prefabOverride` and `expanded`; from phase 4 also
+    `listCount`, `targetCounts` and `targetManagedTypes`.
   - **`attributes`** are compared as a set, restricted to the 40 attributes of the API and `Header`, `Space`, `Range`,
     `Min`, `TextArea`, `Multiline`, `Tooltip`, `ColorUsage`, `GradientUsage`, `Delayed` and `InspectorName`.
-  - **Ignored:** `labelSource`, `value`, `enabled`, `guiEnabled`, the `list*` fields, `targetManagedTypes`,
-    `targetCounts`, and `messages`, which only the oracle checks ([Messages](#messages)).
+  - **Ignored:** `labelSource`, `value`, `enabled`, `guiEnabled`, the `list*` fields, `targetManagedTypes` and
+    `targetCounts` before phase 4, and `messages`, which only the oracle checks ([Messages](#messages)).
 - **Built-in rules,** each counted in the report:
   - the `editorType` mapping above;
   - `expanded` is not compared on a record with no child record in either dump;
   - a group node's label is not compared;
   - `ShowInInspector` is dropped from Odin's attributes of a method record that carries `ButtonGroup`;
-  - the list context-menu roles are skipped.
+  - before phase 4 the list context-menu roles are skipped; from phase 4 on, Odin's list items that Quetz does not
+    offer are dropped before the roles are compared (see Context menus below).
 - **Geometry,** on records drawn in both dumps. A hidden record must have a zero rect in both.
   - `x`, `width`, `height` and the relative `y` must be equal at the recorded 0.01 px. They are compared as the
     two-decimal values the dumps hold.
   - The relative `y` is measured from the bottom of the previous visible drawn sibling under the same parent record, or
     from the parent's `y` when there is none. The first difference in absolute `y` per entry is reported as well.
-- **Phases.** `-gmPhase 3`, the default, compares everything above. `-gmPhase 2` is the compatibility mode of the
-  inspector core, for regression runs only. It treats the attributes drawn since the attribute drawers as drawing that
+- **Phases.** `-gmPhase 4`, the default, compares everything above, collections included. `-gmPhase 3` is the mode of
+  the attribute drawers and `-gmPhase 2` that of the inspector core, for regression runs only. Phase 3 leaves the
+  entries with collections out as the scopes above say, and does not compare the collection counts, the per-target
+  fields or the list menus. Phase 2 also treats the attributes drawn since the attribute drawers as drawing that
   arrives later: `InfoBox`, `Required`, `ValidateInput`, `MinValue`, `MaxValue`, `MinMaxSlider`, `AssetsOnly`, `Title`,
   `TitleGroup`, `BoxGroup`, `VerticalGroup`, `ButtonGroup`, `EnumToggleButtons`, `ValueDropdown`, `AssetSelector`,
   `PreviewField`, `MultiLineProperty`, `SuffixLabel` and `LabelWidth`.
@@ -310,21 +334,22 @@ when the compare could not start. The report is `<stem>.md` for people and `<ste
     `MultiLineProperty` are not checked for missing or extra records.
   - The model is always compared.
 
-  In phase 3 no attribute stops the geometry comparison and no subtree is exempt from missing and extra records.
+  From phase 3 on no attribute stops the geometry comparison and no subtree is exempt from missing and extra records.
 - **Entry status.** `exact` (no difference), `modelOnly`, `allowed` (only allowlisted differences) or `failed`.
 - **Allowlist** (`-gmAllow`). A UTF-8 TSV with `#` comments and one rule per line:
   `reason <TAB> entry glob <TAB> pass <TAB> path glob <TAB> field <TAB> note`.
-  - `reason` names who owns the difference: `A1`–`A6` and `D1`–`D16` from [Decisions.md](Decisions.md), a `Q` id,
-    `P4` or `P6` for drawing that a later phase delivers, and `QUETZ` or `FIX` for a difference Quetz owns: a
-    deliberate one, or a defect still to fix. `P3` is accepted in phase 2 only; from phase 3 on a `P3` row is an error,
-    because nothing is left for the attribute drawers to draw.
+  - `reason` names who owns the difference: `A1`–`A6` and `D1`–`D25` from [Decisions.md](Decisions.md), a `Q` id,
+    `P6` for drawing that a later phase delivers, and `QUETZ` or `FIX` for a difference Quetz owns: a deliberate one,
+    or a defect still to fix. `P3` is accepted in phase 2 only and `P4` up to phase 3: from phase 3 on a `P3` row is an
+    error, and from phase 4 on a `P4` row, because nothing is left for those phases to draw.
   - The entry glob matches a key or a type, the pass is `default`, `expanded` or `*`, and globs follow Python's
     `fnmatch`.
   - `field` is a compared field, `geometry` (x, y, width, height), `missing`, `extra`, `entry` (a missing or extra
     entry), `dirtied`, `census` (the entry glob names the type) or `*`.
   - An allowed difference is counted as allowed, not as a match. A rule that matched nothing is reported as stale.
-- **Expect file** (`-gmExpect`). Lines `name value`: `gateEntries`, `exact`, `modelOnly`, `allowed`, `quetzDirtied`,
-  `messageEntries` and `messageMismatches` (checked only with an oracle), and `modelOnlyKey <key>` as often as needed.
+- **Expect file** (`-gmExpect`). Lines `name value`: `gateEntries` (the entries both dumps hold that the scope
+  compares), `exact`, `modelOnly`, `allowed`, `failed`, `quetzDirtied`, `messageEntries` and `messageMismatches` (checked
+  only with an oracle), and `modelOnlyKey <key>` as often as needed.
   The verdict is PASS when every expectation holds and there is no failed entry, no missing or extra entry outside the
   allowlist, no header mismatch, no failed census rule and, with an oracle, no message mismatch.
 - **Census.** The census type sets are compared.
@@ -333,8 +358,11 @@ when the compare could not start. The report is `<stem>.md` for people and `<ste
     Otherwise it fails, and so it does when git cannot say whether the script is tracked.
   - A type Odin recorded as entries that Quetz leaves in its census fails: an activation gap.
   - The census `editorType` uses the mapping above; instance and file counts are reported.
-- **Context menus.** For each type and the `composite` role the items must be equal. A role found in one dump only
-  fails.
+- **Context menus.** For each type and role the items must be equal; before phase 4 only the `composite` role is
+  compared. A role found in one dump only fails. In Odin's `listHeader` and `listRow` items, matched without a trailing
+  ` (disabled)`, these are dropped first: `Customize Type`, items starting with `Resolve type conflict`, `Open in new inspector` and the
+  vector presets (D7, D20), `Paste Element`, which Quetz does not build yet, and `Change Type` on a list header (D20).
+  A separator left at an edge or next to another separator goes too. Quetz's items are compared as recorded.
 
 ### Inspect All
 
@@ -608,3 +636,42 @@ Fresh Quetz dumps of each lane matched the previous ones line for line.
   the change from Odin to Quetz, and every class gets an owner: an accepted departure, the phase that draws what differs
   (collections, managed references and inline editors wait for Quetz's own drawers), or a defect to fix. Every class
   of every report had an owner, and none was a defect of the attribute drawers.
+
+## Collections against Odin (Unity 6000.3.20f1 and 2022.3.62f2, 2026-12-11)
+
+With lists, tables, managed references and inline editors drawn by Quetz, every comparison ran in phase 4, in the C#
+compare and in the second implementation kept outside the package, which agreed on every lane. Two fresh Quetz dumps of
+each lane matched line for line.
+
+- **Parity fixtures.** New fixture types cover lists (every `ListDrawerSettings` option the production projects use,
+  paging, lengths that differ, element callbacks, rows taller than 18 px, nested groups in elements), tables, managed
+  references (nested, `InlineProperty`, `HideReferenceObjectPicker`, `Required`, types that differ, a missing type, an
+  alias), inline editors in every mode, a prefab whose variant overrides members inside managed references, and the four
+  kinds of catalog: one repaired by an `IncludeChildren` handler, one by `OnValidate`, one with a void custom add and a
+  custom remove, and one with `Searchable`. Against fresh Odin dumps of the same fixtures, 113 entries on each version:
+  91 exact and 22 allowed, the oracle without a mismatch on 17 entries, and `guiEnabled` right on all 7,621 visible
+  records. The allowed rows name departures (D5, D8, D13, D14, D16, D17, D18, D25, and D21 on 2022.3), the 3 heals of
+  [Decisions.md, Q28](Decisions.md#q28), `QUETZ` for the opted-out fixture and Odin's 18 px table rows
+  ([Decisions.md, L26](Decisions.md#l26)), and `FIX` for residuals of one pixel.
+- **First production project.** 796 entries in the gate, collections included: 763 exact and 33 allowed (D13, D17, one
+  `P6` `BoundsInt` field and one `FIX` row), 0 dirtied.
+- **Second project.** 1,291 entries: 1,271 exact and 20 allowed (A4, D13, D17, D21, `FIX`), 0 dirtied.
+- **Fourth project.** 129 entries: 118 exact and 11 allowed (D13, D17, D21), 0 dirtied.
+- **The 2022.3 project**, a report: 2,684 entries in the gate, 2,260 exact, 411 allowed and 13 failed, each failure in a
+  class with an owner in its fix list: a value state that the dump's reload of healed sub-assets causes, and two
+  production drawers whose Odin heights Quetz does not reproduce (a `PreviewField` taller in that project's Odin
+  settings, and boxes Odin adds to a `[SerializeReference]` bool).
+- **Allowlists.** The D17 rows name only empty list records that Odin draws as a reference box. An aliased managed
+  reference is compared exactly, as `reference`.
+- **Inspect All** was clean on the three 6000.3 projects and the fixtures: no handler, button or list function ran while
+  drawing, and nothing was dirtied but the fixtures' heals.
+- **Catalogs.** On every catalog of the four projects and the fixtures, scripted add, remove, rename, drag-in, Clear
+  Collection, Set Collection Size and Unity's Duplicate and Delete each left no orphaned, shared or foreign sub-asset
+  after its save, and every undo, redo, save and reimport after them ended as Odin's does
+  ([Decisions.md, O5](Decisions.md#odin-observations-for-collections)), or as the departure that says otherwise.
+- **Reference ids.** A scan of every asset after each run found no reference id used twice that was not there before.
+  The prefab variants of a production project's `[SerializeReference]` component survived select, edit, undo, redo,
+  save and reload, field and component revert, `+` and Change Type with new ids.
+- **Speed.** On 6000.3 the largest catalogs of two projects took 66 to 71 ms for their first draw in a domain, 0.4 ms
+  for a later first draw, under 0.2 ms per steady frame, and 6 to 12 ms per frame fully opened. On 2022.3, against Odin's baseline of the same project, Quetz's first draw took 0.14× to
+  0.29× of Odin's time and a fully opened inspector 0.22× to 0.23×.

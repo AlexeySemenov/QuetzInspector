@@ -179,8 +179,12 @@ Requires a removal that passed and a clean, idle editor.
 - **The reference audit** is taken again with the same options and compared with the snapshot, level by level.
 - **The code level** comes from a fresh Analyze: every attribute keeps its number of applications, and no Sirenix form is left.
 - **The golden master.** Quetz's dump of the same objects is compared with Odin's by the tolerant compare, scope `gate`
-  (entries without lists, managed references or inline editors) and phase 3 by default (`-quetzGmPhase 2` for the inspector
-  core's mode), with the project's allowlist. Until the package draws collections itself, entries with them are left out.
+  (every entry, lists, managed references and inline editors included) and phase 4 by default, with the project's
+  allowlist. `-quetzGmPhase 3` or `2` selects an earlier phase's mode, which leaves the entries with collections out. Where
+  Quetz departs from Odin by design, the records differ until the allowlist names them: an empty array whose instance
+  another member shares, which Odin draws as a reference box (D17 in Decisions.md), a list row whose content is wider
+  than the inspector (D21), a managed reference whose type no longer loads (D18), or a member overridden inside a managed
+  reference of a prefab instance or variant (D25).
 - **Inspect All** draws every activated object in both passes: no object dirtied apart from the listed heals, no console
   error, the right editor ([GoldenMaster.md](GoldenMaster.md#inspect-all)). When its only findings are console errors that
   `console-allow.txt` lists, verify passes with a warning that counts them.
@@ -337,7 +341,8 @@ Options:
 - `-quetzForce` makes `rollback` restore files that changed since the transfer.
 - `-quetzNoGoldenMaster` lets `snapshot` take the audit alone.
 - `-quetzNoSnapshot` lets `remove-odin` run without a snapshot.
-- `-quetzGmAllow <tsv>`, `-quetzHeals <tsv>`, `-quetzConsoleAllow <txt>`, `-quetzGmPhase <2|3>` configure `verify`.
+- `-quetzGmAllow <tsv>`, `-quetzHeals <tsv>`, `-quetzConsoleAllow <txt>`, `-quetzGmPhase <2|3|4>` configure `verify`; any
+  other phase stops it before it starts (exit 2).
 - `-quetzAcceptDocs` makes `cleanup` accept the documents that mention Odin as they are.
 - `-quetzOdinTraces` makes `check` run the full trace scan.
 
@@ -411,7 +416,8 @@ the words and paths, not Odin's guids.
 - A file that imports Sirenix both outside and inside an `#if ODIN_*` branch can end up with ambiguous names after the transfer
   (CS0104). The gate catches it as a compile error; Analyze does not warn about it yet.
 - `#if ODIN_*` branches in project code are reported for a person, not removed.
-- The golden-master compare leaves out entries with lists, managed references and inline editors until the package draws them.
+- The package has no generator for the allowlist rows of D17, D18, D21 and D25: a project with such records writes them
+  into `gm-allow.tsv` by hand, or verifies with `-quetzGmPhase 3`, which leaves every entry with a collection out.
 - The window's dialogs and its long steps are checked on Unity 6000.3 through the command line; the window itself on both
   versions is a check for a person.
 - The Android check compiles the player scripts with the project's Android defines. It is not a build: there is no Gradle,

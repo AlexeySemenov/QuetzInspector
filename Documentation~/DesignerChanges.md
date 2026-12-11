@@ -46,10 +46,24 @@ screenshot.
 ### Lists and references
 
 - Dropping an asset on a list header always appends it at the end (D3).
+- A row cannot be dragged from one list into another (D19).
 - A managed-reference foldout stays clickable when the field is disabled (D4).
 - An empty element in a list whose elements are drawn completely hidden gets a visible object-field row (D8).
-- <Until the package's list drawers ship: lists, arrays, managed references and inline editors inside Quetz-drawn types
-  are drawn by Unity's own property field (D12). Delete this point once the project runs a version without D12.>
+- An empty list that the code shares with another field (an `Array.Empty` default, for example) looks like any other
+  empty list, not like Odin's grey reference box (D17).
+- A managed reference whose class was renamed or deleted reads *Missing (<type>)*, with a warning box naming the class
+  that is gone. Its data stays as it was until you pick another type (D18).
+- The right-click menu of a `[SerializeReference]` list's header has no *Change Type*, and vector rows offer no presets
+  (D20).
+- A list row whose content is wider than the inspector stays inside the inspector instead of running past its edge (D21).
+- Lists whose add and remove buttons run the project's own code (catalogs that create and delete their entries
+  themselves): Undo does not undo such an add or remove, because the project code owns it (D22). These lists refuse
+  dropped assets, *Clear Collection* removes the entries one by one through the project code, and their rows have no
+  *Duplicate* or *Delete Array Element* items (D23).
+- A table whose elements are plain objects, texts or numbers shows each value in its row; Odin left those rows empty
+  (D24).
+- In prefab instances and variants, a field inside a `[SerializeReference]` object that you changed shows bold, with the
+  blue bar and Revert, like any other overridden field (D25).
 
 ### Layout
 

@@ -2,8 +2,9 @@
 
 Phase 0 tested three sets of assumptions before any code that rests on them was written: those behind the migration
 wizard, the Unity internals the inspector core reads, and the measurements the performance baseline takes. The spikes ran on 2026-12-08, M11 on 2026-12-09, on Windows 11, under Unity
-6000.3.20f1 and 2022.3.62f2. The attribute drawers added a fourth set on 2026-12-10, the editor facts they rest on. Each
-result names the Unity versions it was seen on. Where only one version is named, the other was not run.
+6000.3.20f1 and 2022.3.62f2. The attribute drawers added a fourth set on 2026-12-10, the editor facts they rest on, and
+the collections a fifth on 2026-12-11. Each result names the Unity versions it was seen on. Where only one version is
+named, the other was not run.
 
 ## Migration
 
@@ -229,3 +230,57 @@ from their IL, never from a decompiled source.
 
 - A real switch of the editor theme in Preferences, with the drawers in view (I10).
 - A pick in Unity's object selector, with the mouse, on both versions (I8).
+
+## Editor facts the collections rest on
+
+The list, managed-reference and inline-editor drawers rest on more facts about Unity's editor. They were read on
+2026-12-11 in the Odin-free fixture projects, by scratch editor scripts on the collection fixtures, in batch mode or in an
+editor that was not in front. SP1 to SP7 were asked before the drawers were written; the others turned up while they were
+built. Where a fact came from Unity's own assemblies, it was read from their IL, never from a decompiled source.
+
+### Results
+
+| # | Question | Observed | 6000.3 | 2022.3 |
+|---|---|---|---|---|
+| SP1 | Does `EditorApplication.contextualPropertyMenu` fire for a header Quetz draws itself? | Yes, on a ContextClick inside `EditorGUI.BeginProperty` and `EndProperty` over the foldout header of a list, of a managed reference and of an element row. Items added there come at the end of the menu. Unity's own items: `Copy Property Path`, `Copy` and `Paste` on a list header, `Copy Property Path` on a managed reference, and `Duplicate Array Element` and `Delete Array Element` added on element rows. With the GUI disabled (`ReadOnly`, a false `EnableIf`) the hook is not called, so a managed reference then has no menu at all. `EditorGUI.FillPropertyContextMenu` exists and works only inside `OnGUI`; on 2022.3 its one overload takes a `VisualElement` | yes | yes |
+| SP2 | Does one `DeleteArrayElementAtIndex` remove an element that holds an object? | Yes: a non-null material, a sub-asset ScriptableObject, a prefab GameObject and a managed-reference element each went with one call. Older Unity versions set an object element to null first | yes | yes |
+| SP3 | Does Unity copy a managed reference when it copies an element? | No. `InsertArrayElementAtIndex` at the start or in the middle of a `[SerializeReference]` list makes the new slot share its neighbour's id, and the ids inside it; at the end, and a growth of `arraySize`, leave null slots. On a list of composites that hold references, an insert, a growth and `DuplicateCommand` all share; `DuplicateCommand` on a reference element shares too. `managedReferenceValue` and `boxedValue` return the live instance, so writing one back aliases it, and one new instance written into two slots keeps one id. `managedReferenceId` has a public setter on 6000.3 | yes | yes |
+| SP4 | Can a composite element that holds `[SerializeReference]` fields be written whole through `boxedValue`? | Yes. The references get new ids, nulls land, and the other fields land too | yes | yes |
+| SP5 | How does Unity report a managed reference whose type no longer loads? | `SerializationUtility.HasManagedReferencesWithMissingTypes` and `GetManagedReferencesWithMissingTypes` find it, but the slot reads id −2, an empty type name and null, and `EditorJsonUtility` writes −2 as well, so the slot cannot be matched by its id. The asset's text names it: a `rid:` line in the object's block | yes | yes |
+| SP6 | What is the `prefabOverride` of a list in Odin's dumps? | The flag of its `Array.size`: in a production project's golden master the 66 overridden lists are exactly those whose length is overridden; 42 lists with only their elements overridden, which Unity's own flag marks, are false. A managed reference's record follows the property's own flag only for a new or retyped reference | yes | yes |
+| SP7 | When does `EditorUtility.GetDirtyCount` move? | `DuplicateCommand` or `DeleteCommand` with Apply, and Unity's own Duplicate and Delete menu functions, add 1 (on 2022.3 the menu's Duplicate adds 2), and do not rebuild the Inspector's editors. Undo and redo add 1 to 3. A project write with `SetDirty` adds 1, without it 0. `SaveAssets` resets the count to 0, and a reimport after a save leaves it at 0 and keeps the object | yes | yes |
+| SP8 | Does an `AdvancedDropdownItem.id` that the caller sets reach `ItemSelected`? | No. The items carry Unity's own ids, and a value set through `id` does not hold | yes | not run |
+| SP9 | What does `SerializedProperty.arraySize` report for a `List<T>` over several targets of different lengths? | The first target's length, not the smallest | yes | not run |
+| SP10 | How does Unity handle the Duplicate, Delete, SoftDelete, Copy and Paste commands for a property? | At the next `BeginProperty` or `EndProperty` of the property whose last control has keyboard focus, whatever `editingTextField` says: Delete and SoftDelete queue a `DeleteCommand` until the property stack empties, Duplicate calls `DuplicateCommand`, Copy and Paste go through the property clipboard. It uses the ValidateCommand without acting on it. The IL of these methods is the same on both versions | yes | yes |
+| SP11 | How does GUILayout lay out nothing? | `GUILayout.Space(0)` is passed over for margins: 0 wide, at the previous block's bottom, and the next block keeps its 2 px gap. An empty vertical group with `GUIStyle.none` stretches to the full width, 0 high, and adds a margin gap | yes | not run |
+| SP12 | What does a save write after Ctrl+Z brought back a reference to a sub-asset that was destroyed without Undo? | `{fileID: 0}`, not the old file id. Unity keeps the loaded object in memory, which still reads as a dangling reference until the asset reloads | yes | yes |
+| SP13 | What does `Undo.GetCurrentGroupName()` return after an empty `Undo.IncrementCurrentGroup()`? | On 2022.3 the previous step's name; on 6000.3 the name of the last record | yes | yes |
+| SP14 | How do synthetic events behave on list headers? | A synthetic `ContextClick` reads as `Ignore` outside a real click, so a menu cannot be driven by script. Unity's foldout uses the first `DragUpdated` over it to start its hover-to-open timer, so a single synthetic `DragUpdated` over a header's title reads visual mode None | yes | not run |
+
+### What the collections do because of this
+
+- **Menus** go through `contextualPropertyMenu` on the scope of the header or row, with no fallback (SP1). A header drawn
+  with the GUI disabled gets Unity's items only; it is not drawn enabled for its menu, which would enable Paste
+  ([Decisions.md, Q33](Decisions.md#q33)).
+- **Remove** still repeats the delete until the size dropped, for versions that null an object element first (SP2;
+  [Decisions.md, K27](Decisions.md#k27)).
+- **Copies of managed references** are new instances made by walking the source by path, and every copy Unity makes is
+  checked for shared ids (SP3, SP4; [Decisions.md, K29](Decisions.md#k29)). A composite element is written whole through
+  `boxedValue`, with a child-by-child fallback.
+- **Missing types** are placed by the asset's text (SP5; [Decisions.md, D18](Decisions.md#departures-from-odin)).
+- **The recorder** writes a list's `prefabOverride` from its `Array.size` (SP6; [Decisions.md, L23](Decisions.md#l23)).
+- **Changes from outside** count when a target's dirty count moved and is above 0, not only when it rose, so a change
+  after a save is seen (SP7; [Decisions.md, K26](Decisions.md#k26)).
+- **Dropdown picks** are mapped back to items by reference, then by a unique name, never by `id` (SP8).
+- **Shared rows** take the smallest per-target length, read per target (SP9; [Decisions.md, K27](Decisions.md#k27)).
+- **Row commands** are taken before a row's first control, so Unity's property handling never acts on a row
+  (SP10; [Decisions.md, Q15](Decisions.md#q15)).
+- **A null `CompletelyHidden` member** is a zero space on 6000.3 and an empty block on 2022.3, the shapes Odin records on
+  each version (SP11; [Decisions.md, L25](Decisions.md#l25)).
+- **Checks of undo** count `Undo.GetRecords`, not the group name (SP13). Menus, drags and the type popup are person checks
+  (SP14).
+
+### Left for a person
+
+- SP8, SP9, SP11 and SP14 on 2022.3.
+- A real right-click and a real drag on lists and managed references, on both versions (SP1, SP14).
