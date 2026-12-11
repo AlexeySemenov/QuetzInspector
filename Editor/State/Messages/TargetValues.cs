@@ -1,4 +1,3 @@
-using System.Reflection;
 using PD.QuetzInspector.Editor.Resolvers;
 using PD.QuetzInspector.Editor.Tree;
 using UnityEngine;
@@ -7,23 +6,22 @@ using Object = UnityEngine.Object;
 namespace PD.QuetzInspector.Editor.State.Messages
 {
     /// <summary>
-    /// A node's value per target for its validators, read without project code where it can: a serialized member through one reader compiled
-    /// from the target object down its parent chain (numbers as doubles and vector components into a reused array, struct owners read in
-    /// place, so nothing is boxed), a reflected member from the values Layout already read (State.ReflectedValues), Unity objects by
-    /// reference with Unity's null check.
+    /// A node's value per target for its validators, read without project code where it can: a serialized member or list element through
+    /// one reader compiled from the target object down the steps to its value (numbers as doubles and vector components into a reused array,
+    /// struct owners read in place, so nothing is boxed; the element indices passed in), a reflected member from the values Layout already
+    /// read (State.ReflectedValues), Unity objects by reference with Unity's null check.
     /// </summary>
     internal sealed class TargetValues
     {
         private readonly QuetzProperty node;
         private readonly bool reflected;
-        private readonly MemberInfo member;
-        private FieldInfo[] chain;
-        private bool chainResolved;
-        private ExpressionReader<double> number;
-        private VectorReader vector;
-        private ExpressionReader<Object> unityObject;
-        private ExpressionReader<string> text;
-        private ExpressionReader<object> value;
+        private NodePath path;
+        private bool pathResolved;
+        private IndexedReader<double> number;
+        private IndexedVectorReader vector;
+        private IndexedReader<Object> unityObject;
+        private IndexedReader<string> text;
+        private IndexedReader<object> value;
         private bool numberResolved;
         private bool vectorResolved;
         private bool objectResolved;
@@ -34,7 +32,6 @@ namespace PD.QuetzInspector.Editor.State.Messages
         {
             this.node = node;
             reflected = node.Kind == PropertyKind.Reflected;
-            member = node.Member?.Member;
         }
 
         public int TargetCount => node.Tree.Targets.Length;
@@ -56,10 +53,10 @@ namespace PD.QuetzInspector.Editor.State.Messages
             if (!numberResolved)
             {
                 numberResolved = true;
-                number = member != null ? CompiledAccessors.NumberFromTarget(Chain(), member) : null;
+                number = Path() != null ? CompiledAccessors.NumberAt(path.Steps) : null;
             }
 
-            return number != null && TryTarget(target, out Object owner) && number(owner, out read);
+            return number != null && TryTarget(target, out Object owner) && number(owner, path.Indices, out read);
         }
 
         /// <summary>Fills <paramref name="components"/> (length 4) with the x y z w components; false when the value cannot be read.</summary>
@@ -73,10 +70,10 @@ namespace PD.QuetzInspector.Editor.State.Messages
             if (!vectorResolved)
             {
                 vectorResolved = true;
-                vector = member != null ? CompiledAccessors.VectorFromTarget(Chain(), member) : null;
+                vector = Path() != null ? CompiledAccessors.VectorAt(path.Steps) : null;
             }
 
-            return vector != null && TryTarget(target, out Object owner) && vector(owner, components);
+            return vector != null && TryTarget(target, out Object owner) && vector(owner, path.Indices, components);
         }
 
         /// <summary>A Unity object reference; <paramref name="read"/> is null for a null or missing reference (Unity's null check).</summary>
@@ -98,10 +95,10 @@ namespace PD.QuetzInspector.Editor.State.Messages
             if (!objectResolved)
             {
                 objectResolved = true;
-                unityObject = member != null ? CompiledAccessors.UnityObjectFromTarget(Chain(), member) : null;
+                unityObject = Path() != null ? CompiledAccessors.UnityObjectAt(path.Steps) : null;
             }
 
-            if (unityObject == null || !TryTarget(target, out Object owner) || !unityObject(owner, out Object stored))
+            if (unityObject == null || !TryTarget(target, out Object owner) || !unityObject(owner, path.Indices, out Object stored))
             {
                 return false;
             }
@@ -127,10 +124,10 @@ namespace PD.QuetzInspector.Editor.State.Messages
             if (!textResolved)
             {
                 textResolved = true;
-                text = member != null ? CompiledAccessors.TextFromTarget(Chain(), member) : null;
+                text = Path() != null ? CompiledAccessors.TextAt(path.Steps) : null;
             }
 
-            return text != null && TryTarget(target, out Object owner) && text(owner, out read);
+            return text != null && TryTarget(target, out Object owner) && text(owner, path.Indices, out read);
         }
 
         /// <summary>Any member's value as an object (boxed for a value type): Required on another reference type, a validator's argument.</summary>
@@ -145,21 +142,22 @@ namespace PD.QuetzInspector.Editor.State.Messages
             if (!valueResolved)
             {
                 valueResolved = true;
-                value = member != null ? CompiledAccessors.ValueFromTarget(Chain(), member) : null;
+                value = Path() != null ? CompiledAccessors.ValueAt(path.Steps) : null;
             }
 
-            return value != null && TryTarget(target, out Object owner) && value(owner, out read);
+            return value != null && TryTarget(target, out Object owner) && value(owner, path.Indices, out read);
         }
 
-        private FieldInfo[] Chain()
+        /// <summary>The steps to the node's value, found once; null when the node is not a serialized field or an element of one.</summary>
+        private NodePath Path()
         {
-            if (!chainResolved)
+            if (!pathResolved)
             {
-                chainResolved = true;
-                chain = PropertyPathWalker.ParentFields(node);
+                pathResolved = true;
+                path = PropertyPathWalker.ValuePath(node);
             }
 
-            return chain;
+            return path;
         }
 
         private bool TryTarget(int target, out Object owner)

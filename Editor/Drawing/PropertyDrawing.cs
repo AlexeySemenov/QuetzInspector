@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using PD.QuetzInspector.Editor.Drawing.InlineEditors;
 using PD.QuetzInspector.Editor.Drawing.Lanes;
 using PD.QuetzInspector.Editor.State;
 using PD.QuetzInspector.Editor.Tree;
@@ -11,10 +12,14 @@ namespace PD.QuetzInspector.Editor.Drawing
     /// Draws one node in its own block: hidden nodes take no space but count as drawn, a group none of whose members is
     /// visible is not drawn at all (Decisions.md, K4), the decorator rows go above the block and the rest of the node's drawer chain draws inside it,
     /// and on Repaint the rect from the first decorator row to the end of the block (each edge at its rounded exact position, FractionalLayout),
-    /// the draw count and GUI.enabled are stored for the recorder.
+    /// the draw count and GUI.enabled are stored for the recorder. A node that takes no space this frame (a null CompletelyHidden member on
+    /// 6000.3) leaves a zero space instead of a block.
     /// </summary>
     internal static class PropertyDrawing
     {
+        /// <summary>The gap GUILayout keeps between two blocks whose rows have field margins (2 above, 2 below).</summary>
+        private const float BlockGap = 2f;
+
         public static void Draw(QuetzProperty node, DrawContext context)
         {
             PropertyState state = node.State;
@@ -42,6 +47,12 @@ namespace PD.QuetzInspector.Editor.Drawing
             using (QuetzLayout.SuffixScope.Suspend())
             using (new EnabledScope(state.OwnEnabled && state.Editable))
             {
+                if (chain is TerminalLink && InlineEditorDrawer.TakesNoSpace(node))
+                {
+                    DrawZeroSpace(state, repaint);
+                    return;
+                }
+
                 // Decorator rows sit in this list, before the block, and the recorded block covers them (DecoratorLane).
                 Rect covered = default;
                 bool hasCovered = lane != null && lane.DrawAbove(node, out covered);
@@ -140,6 +151,22 @@ namespace PD.QuetzInspector.Editor.Drawing
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// A zero GUILayout space, which Unity passes over for margins, so the blocks around it keep their gap; the empty rect is recorded where
+        /// the next block starts, as Odin's dump has it.
+        /// </summary>
+        private static void DrawZeroSpace(PropertyState state, bool repaint)
+        {
+            GUILayout.Space(0f);
+            if (repaint)
+            {
+                Rect space = GUILayoutUtility.GetLastRect();
+                state.GuiEnabled = GUI.enabled;
+                state.LastDrawnRect = new Rect(space.x, space.y + BlockGap, 0f, 0f);
+                state.DrawCount++;
+            }
         }
 
         private static void DrawFault(string fault)

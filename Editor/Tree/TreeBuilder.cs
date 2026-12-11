@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PD.QuetzInspector.Editor.Diagnostics;
+using PD.QuetzInspector.Editor.Drawing;
 using PD.QuetzInspector.Editor.State;
 using PD.QuetzInspector.Editor.State.Messages;
 using PD.QuetzInspector.Editor.Values;
@@ -11,7 +12,9 @@ namespace PD.QuetzInspector.Editor.Tree
 {
     /// <summary>
     /// Builds the root of a tree and, lazily, a node's children. The root is the iterator's visible siblings after m_Script,
-    /// joined to their FieldInfos, plus the type's [ShowInInspector] members and buttons, sorted by Q01 and placed into groups.
+    /// joined to their FieldInfos, plus the type's [ShowInInspector] members and buttons, sorted by Q01 and placed into groups. A list's
+    /// children are its elements, each on the list's shared element entry (ElementEntries); a managed reference's are the members of the
+    /// runtime type of target 0's value.
     /// </summary>
     internal static class TreeBuilder
     {
@@ -59,7 +62,13 @@ namespace PD.QuetzInspector.Editor.Tree
             switch (node.Kind)
             {
                 case PropertyKind.Composite:
-                    BuildCompositeChildren(node, children);
+                    BuildCompositeChildren(node, node.ValueType, children);
+                    break;
+                case PropertyKind.List:
+                    BuildElements(node, children);
+                    break;
+                case PropertyKind.ManagedReference:
+                    BuildManagedChildren(node, children);
                     break;
                 case PropertyKind.Vector:
                     BuildComponents(node, node.SerializedProperty, vectorComponents, node.ComponentCount, IsIntVector(node) ? typeof(int) : typeof(float), children);
@@ -103,6 +112,38 @@ namespace PD.QuetzInspector.Editor.Tree
             return node;
         }
 
+        /// <summary>
+        /// Element <paramref name="index"/> of <paramref name="list"/> over <paramref name="element"/> (GetArrayElementAtIndex, build time only):
+        /// named "[i]", on the list's element entry, classified like a member, its label hidden until the list drawer names it (Decisions.md,
+        /// L22).
+        /// </summary>
+        public static QuetzProperty CreateElementNode(QuetzProperty list, int index, SerializedProperty element)
+        {
+            MemberEntry entry = ElementEntries.For(list.Member, list.ValueType);
+            string name = "[" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]";
+            QuetzProperty node = new QuetzProperty(list.Tree, list, name, list.Path + name, index, entry.Attributes, element)
+            {
+                Member = entry,
+                Depth = list.Depth + 1,
+                ValueType = entry.ValueType ?? NodeClassifier.NativeValueType(element),
+                MemberPath = list.MemberPath + name,
+                UnityPath = GoldenMasterFormat.NormalizeUnityPath(element.propertyPath),
+                ElementIndex = index,
+                ElementOf = list
+            };
+
+            NodeClassifier.Classify(node);
+            node.Conditions = ConditionSet.For(entry);
+            node.State.Label.text = string.Empty;
+            node.State.LabelHidden = true;
+            LabelRules.CreateSlots(node);
+            node.RecordsLabelHidden = NodeClassifier.DrawsAssetSelector(node);
+            node.DropdownGetter = NodeClassifier.DropdownGetter(node);
+            node.Clamp = ClampRule.For(node);
+            node.MessageSources = MessageSet.For(node);
+            return node;
+        }
+
         public static QuetzProperty CreateGroupNode(QuetzPropertyTree tree, QuetzProperty parent, PropertyGroupAttribute group, string groupId, int depth, int index,
             string ownerMemberPath, string ownerUnityPath)
         {
@@ -127,7 +168,54 @@ namespace PD.QuetzInspector.Editor.Tree
             return group.Name.Length > 0 && group.Name[0] == '#' ? group.Name.Substring(1) : group.Name;
         }
 
-        private static void BuildCompositeChildren(QuetzProperty node, List<QuetzProperty> children)
+        /// <summary>Every element of the list, by the smallest size over the targets; the elements' own children stay lazy.</summary>
+        private static void BuildElements(QuetzProperty list, List<QuetzProperty> children)
+        {
+            SerializedProperty property = list.SerializedProperty;
+            if (property == null)
+            {
+                return;
+            }
+
+            int count = property.arraySize;
+            ListInfo info = list.List;
+            if (info != null)
+            {
+                // The size the elements are built with is the one ShapeCheck compares against (Decisions.md, K26).
+                info.BuiltCount = count;
+                info.HasBaseline = true;
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                children.Add(CreateElementNode(list, i, property.GetArrayElementAtIndex(i)));
+            }
+        }
+
+        /// <summary>The members of the runtime type of target 0's value, never of the declared type; none for a null reference.</summary>
+        private static void BuildManagedChildren(QuetzProperty node, List<QuetzProperty> children)
+        {
+            ManagedInfo managed = node.Managed;
+            PropertyPathWalker.TryGetValue(node, 0, out object value);
+            Type runtimeType = value?.GetType();
+            if (managed != null)
+            {
+                managed.RuntimeType = runtimeType;
+                if (node.SerializedProperty != null)
+                {
+                    // The reference the members are built for is the one ShapeCheck compares against (Decisions.md, K26).
+                    managed.BuiltRid = node.SerializedProperty.managedReferenceId;
+                    managed.HasBaseline = true;
+                }
+            }
+
+            if (runtimeType != null)
+            {
+                BuildCompositeChildren(node, runtimeType, children);
+            }
+        }
+
+        private static void BuildCompositeChildren(QuetzProperty node, Type membersType, List<QuetzProperty> children)
         {
             SerializedProperty parentProperty = node.SerializedProperty;
             if (parentProperty == null)
@@ -135,7 +223,7 @@ namespace PD.QuetzInspector.Editor.Tree
                 return;
             }
 
-            TypeMembers members = node.ValueType != null ? TypeMembers.Get(node.ValueType) : null;
+            TypeMembers members = membersType != null ? TypeMembers.Get(membersType) : null;
             List<MemberCandidate> candidates = new List<MemberCandidate>();
             HashSet<string> yielded = new HashSet<string>(StringComparer.Ordinal);
             SerializedProperty iterator = parentProperty.Copy();
@@ -284,6 +372,19 @@ namespace PD.QuetzInspector.Editor.Tree
             if (children == null)
             {
                 return true;
+            }
+
+            // A list that lost elements, or a managed reference that holds another object than its members were built for: Unity throws on any
+            // use of the gone properties below them, so they are not asked (Decisions.md, K26).
+            if (node.Kind == PropertyKind.List && property != null && property.isArray && property.arraySize < children.Count)
+            {
+                return false;
+            }
+
+            ManagedInfo managed = node.Managed;
+            if (node.Kind == PropertyKind.ManagedReference && property != null && managed != null && managed.HasBaseline && property.managedReferenceId != managed.BuiltRid)
+            {
+                return false;
             }
 
             foreach (QuetzProperty child in children)

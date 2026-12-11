@@ -211,6 +211,52 @@ namespace PD.QuetzInspector.Editor.Drawing
         }
     }
 
+    /// <summary>
+    /// DrawContext.HeldIndent for the scope: Add when an InlineProperty resets the indent level its lists still count, Clear inside a list
+    /// element. No-op outside a draw.
+    /// </summary>
+    internal readonly struct HeldIndentScope : IDisposable
+    {
+        private readonly DrawContext context;
+        private readonly int previous;
+
+        private HeldIndentScope(DrawContext context, int held)
+        {
+            this.context = context;
+            previous = context != null ? context.HeldIndent : 0;
+            if (context != null)
+            {
+                context.HeldIndent = held;
+            }
+        }
+
+        /// <summary>The indent level a list is drawn at, with the levels an enclosing InlineProperty reset (Decisions.md, L21).</summary>
+        public static int ListDepth(int indentLevel)
+        {
+            DrawContext context = DrawContext.Current;
+            return indentLevel + (context != null ? context.HeldIndent : 0);
+        }
+
+        public static HeldIndentScope Add(int levels)
+        {
+            DrawContext context = DrawContext.Current;
+            return new HeldIndentScope(context, (context != null ? context.HeldIndent : 0) + levels);
+        }
+
+        public static HeldIndentScope Clear()
+        {
+            return new HeldIndentScope(DrawContext.Current, 0);
+        }
+
+        public void Dispose()
+        {
+            if (context != null)
+            {
+                context.HeldIndent = previous;
+            }
+        }
+    }
+
     /// <summary>EditorGUI.showMixedValue for the scope; 2022.3 has no EditorGUI.MixedValueScope.</summary>
     internal readonly struct MixedValueScope : IDisposable
     {

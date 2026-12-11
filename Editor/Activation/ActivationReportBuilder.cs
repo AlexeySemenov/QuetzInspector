@@ -408,12 +408,14 @@ namespace PD.QuetzInspector.Editor.Activation
             private readonly ActivationReportType entry;
             private readonly Scan scan;
             private readonly string hostInert;
+            private readonly bool onComponent;
 
             public Walker(ActivationReportType entry, Scan scan)
             {
                 this.entry = entry;
                 this.scan = scan;
                 hostInert = entry.Drawn ? null : "Quetz does not draw the type: " + entry.NotDrawnReason;
+                onComponent = typeof(MonoBehaviour).IsAssignableFrom(entry.Type);
             }
 
             public void WalkHost()
@@ -429,31 +431,31 @@ namespace PD.QuetzInspector.Editor.Activation
 
                 scan.Walking.Clear();
                 scan.Walking.Add(entry.Type);
-                WalkType(entry.Type, string.Empty, false, hostInert, 0);
+                WalkType(entry.Type, string.Empty, hostInert, 0);
             }
 
-            private void WalkType(Type type, string prefix, bool insideCollection, string inherited, int depth)
+            private void WalkType(Type type, string prefix, string inherited, int depth)
             {
                 foreach (Type level in Chain(type))
                 {
                     foreach (FieldInfo field in level.GetFields(DeclaredMembers))
                     {
-                        Field(field, prefix, insideCollection, inherited, depth);
+                        Field(field, prefix, inherited, depth);
                     }
 
                     foreach (PropertyInfo property in level.GetProperties(DeclaredMembers))
                     {
-                        Property(property, prefix, insideCollection, inherited);
+                        Property(property, prefix, inherited);
                     }
 
                     foreach (MethodInfo method in level.GetMethods(DeclaredMembers))
                     {
-                        Method(method, prefix, insideCollection, inherited);
+                        Method(method, prefix, inherited);
                     }
                 }
             }
 
-            private void Field(FieldInfo field, string prefix, bool insideCollection, string inherited, int depth)
+            private void Field(FieldInfo field, string prefix, string inherited, int depth)
             {
                 Attribute[] own = Attributes(field, false);
                 Attribute[] ofType = Attributes(field.FieldType, true);
@@ -481,9 +483,10 @@ namespace PD.QuetzInspector.Editor.Activation
                     Own = own,
                     OfValueType = ofType,
                     ValueType = field.FieldType,
+                    DeclaringType = field.DeclaringType,
                     IsCollection = element != null,
                     IsManagedReference = managed,
-                    InsideCollection = insideCollection
+                    OnComponent = onComponent
                 };
 
                 AddRow(path, QuetzNames(own), QuetzNames(ofType), inert, facts);
@@ -501,7 +504,7 @@ namespace PD.QuetzInspector.Editor.Activation
                 string childInert = inherited ?? (inert != null ? "inside " + path + ", which Quetz does not draw" : null);
                 try
                 {
-                    WalkType(nested, path + (element != null ? "[]." : "."), insideCollection || element != null, childInert, depth + 1);
+                    WalkType(nested, path + (element != null ? "[]." : "."), childInert, depth + 1);
                 }
                 finally
                 {
@@ -509,7 +512,7 @@ namespace PD.QuetzInspector.Editor.Activation
                 }
             }
 
-            private void Property(PropertyInfo property, string prefix, bool insideCollection, string inherited)
+            private void Property(PropertyInfo property, string prefix, string inherited)
             {
                 Attribute[] own = Attributes(property, false);
                 List<string> ownNames = QuetzNames(own);
@@ -541,14 +544,15 @@ namespace PD.QuetzInspector.Editor.Activation
                     Own = own,
                     OfValueType = ofType,
                     ValueType = property.PropertyType,
+                    DeclaringType = property.DeclaringType,
                     IsCollection = InspectorFeatureScanner.GetCollectionElementType(property.PropertyType) != null,
-                    InsideCollection = insideCollection
+                    OnComponent = onComponent
                 };
 
                 AddRow(prefix + property.Name, ownNames, QuetzNames(ofType), inert, facts);
             }
 
-            private void Method(MethodInfo method, string prefix, bool insideCollection, string inherited)
+            private void Method(MethodInfo method, string prefix, string inherited)
             {
                 if (method.IsSpecialName)
                 {
@@ -579,7 +583,7 @@ namespace PD.QuetzInspector.Editor.Activation
                     }
                 }
 
-                ActivationMemberFacts facts = new ActivationMemberFacts { Own = own, InsideCollection = insideCollection };
+                ActivationMemberFacts facts = new ActivationMemberFacts { Own = own, DeclaringType = method.DeclaringType, OnComponent = onComponent };
                 AddRow(prefix + method.Name + "()", ownNames, new List<string>(), inert, facts);
             }
 

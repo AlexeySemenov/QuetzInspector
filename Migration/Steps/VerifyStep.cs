@@ -28,8 +28,11 @@ namespace PD.QuetzInspector.Migration.Steps
         /// </summary>
         public string ConsoleAllowPath;
 
-        /// <summary>The compare's phase; 3 until the collections arrive, which the gate scope leaves out.</summary>
-        public int GoldenMasterPhase = 3;
+        /// <summary>
+        /// The compare's phase: by default the compare's own, 4, which gates lists, managed references and inline editors too; 2 and 3 are
+        /// the earlier phases' modes, which leave entries with collections out of the gate.
+        /// </summary>
+        public int GoldenMasterPhase = GoldenMasterDiffOptions.DefaultPhase;
 
         public string ReportOverride;
     }
@@ -58,6 +61,20 @@ namespace PD.QuetzInspector.Migration.Steps
         private static Action<StepOutcome> pendingCompletion;
 
         public static bool IsRunning => pendingCompletion != null;
+
+        /// <summary>What the golden-master compare covers at <paramref name="phase"/>, as the reports say it; 0 when it did not run.</summary>
+        public static string GoldenMasterScope(int phase)
+        {
+            if (phase <= 0)
+            {
+                return "scope gate";
+            }
+
+            string entries = phase >= 4
+                ? "every entry, lists, managed references and inline editors included"
+                : "entries without lists, managed references or inline editors";
+            return $"phase {StepMarkdown.Number(phase)}, scope gate: {entries}";
+        }
 
         /// <summary>Returns the outcome when it ended at once; null while a drawing check runs, and <paramref name="completed"/> then gets it.</summary>
         public static StepOutcome Run(VerifyOptions options, Action<StepOutcome> completed)
@@ -237,6 +254,7 @@ namespace PD.QuetzInspector.Migration.Steps
             };
 
             diff.Phase = options.GoldenMasterPhase;
+            record.goldenMasterPhase = options.GoldenMasterPhase;
             int exit = GoldenMasterDiff.Run(diff, out string stem);
             record.diffReportPath = string.IsNullOrEmpty(stem) ? string.Empty : DiffStem + ".md";
             record.goldenMasterStatus = exit == 0 ? Passed : Failed;
@@ -477,8 +495,7 @@ namespace PD.QuetzInspector.Migration.Steps
             md.Heading(1, "Quetz migration: verify after");
             md.Bullet($"Verdict: **{record.status}** at `{TransferFiles.Short(record.head)}`");
             md.Bullet($"Reference audit: **{(record.auditEqual ? "equal" : "differs")}** ({record.auditSummary}); before `{state.snapshot.auditPath}`, after `{record.auditPath}`");
-            md.Bullet($"Golden master: {record.goldenMasterStatus} (phase {options.GoldenMasterPhase}, scope gate: entries without lists, managed references or inline " +
-                      $"editors); diff `{record.diffReportPath}`");
+            md.Bullet($"Golden master: {record.goldenMasterStatus} ({GoldenMasterScope(record.goldenMasterPhase)}); diff `{record.diffReportPath}`");
             md.Bullet($"Inspect All: {record.inspectAllStatus}; report `{record.inspectAllReportPath}`");
             md.Bullet($"Unexpected changes in git status: {StepMarkdown.Number(record.unexpectedChanges.Count)}");
             md.Blank();

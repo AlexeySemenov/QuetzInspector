@@ -1,5 +1,9 @@
 using System.Collections.Generic;
+using PD.QuetzInspector.Editor.Drawing.InlineEditors;
 using PD.QuetzInspector.Editor.Drawing.Lanes;
+using PD.QuetzInspector.Editor.Drawing.Lists;
+using PD.QuetzInspector.Editor.Drawing.ManagedReferences;
+using PD.QuetzInspector.Editor.Drawing.Tables;
 using PD.QuetzInspector.Editor.Drawing.Terminals;
 using PD.QuetzInspector.Editor.Tree;
 
@@ -9,7 +13,8 @@ namespace PD.QuetzInspector.Editor.Drawing
     /// The side margins a node gives the vertical list it is drawn in (Decisions.md, L1), as GUILayout propagates them through none-style groups:
     /// 3 for field-like rows, 0 for a button, a [Min] row, a Box or Title group, a Button group with its row or a list holding a decorator's or
     /// Title's zero-margin row, the smallest of the children for an open foldout, a VerticalGroup or a Button group without a visible button,
-    /// and a right margin of 4 for a row beside its SuffixLabel.
+    /// and a right margin of 4 for a row beside its SuffixLabel. A list, a table, a managed reference and an inline editor take theirs from
+    /// their drawers (Decisions.md, L27).
     /// Rows inside a HorizontalGroup column are drawn pinned and flush, so a group cannot read its columns' margins from GUILayout; this model
     /// gives it what a none-style row would pass outward (Odin's fixture dump: a group of plain columns is inset like a plain row, one behind
     /// an indent space has no left margin, and one whose last column holds a Title has no right margin).
@@ -93,12 +98,33 @@ namespace PD.QuetzInspector.Editor.Drawing
                     }
 
                     return;
+                case PropertyKind.List:
+                    if (node.List != null && node.List.Settings.IsTable)
+                    {
+                        TableListDrawer.Margins(node, indentLevel, out left, out right);
+                    }
+                    else
+                    {
+                        ListDrawer.Margins(node, indentLevel, out left, out right);
+                    }
+
+                    return;
+                case PropertyKind.ManagedReference:
+                    ManagedReferenceDrawer.Margins(node, indentLevel, out left, out right);
+                    return;
+                case PropertyKind.InlineEditor:
+                    InlineEditorDrawer.Margins(node, indentLevel, out left, out right);
+                    return;
                 case PropertyKind.Composite:
                     if (node.IsInline)
                     {
                         if (!InlinePropertyDrawer.HasLabelColumn(node))
                         {
-                            Smallest(node.Children, 0, out left, out right);
+                            // The content is drawn at indent 0; its lists still count the reset levels (DrawContext.HeldIndent).
+                            using (HeldIndentScope.Add(indentLevel))
+                            {
+                                Smallest(node.Children, 0, out left, out right);
+                            }
                         }
 
                         return;

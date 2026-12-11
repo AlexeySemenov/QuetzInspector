@@ -29,6 +29,7 @@ namespace PD.QuetzInspector.Editor.Unity
         private static readonly FieldInfo decoratorAttribute;
         private static readonly FieldInfo drawerAttribute;
         private static readonly FieldInfo drawerField;
+        private static readonly MethodInfo findCustomEditorType = FindCustomEditorLookup();
         private static readonly MethodInfo drawerTypeForType;
         private static readonly bool drawerTypeForTypeTakesPipelines;
         private static readonly Dictionary<Type, bool> imguiDrawers = new Dictionary<Type, bool>();
@@ -306,6 +307,59 @@ namespace PD.QuetzInspector.Editor.Unity
 
         /// <summary>The members found missing, for diagnostics.</summary>
         public static string MissingMembers => string.Join(", ", missing);
+
+        /// <summary>
+        /// The custom editor type Unity would pick for <paramref name="target"/> (Diagnostics' EditorTypeResolver asks the same internal query),
+        /// without creating it; null for Unity's default inspector or when the query is unavailable, logged once. An inline editor uses it to
+        /// let a project's or a package's own editor draw its object (Decisions.md, K30).
+        /// </summary>
+        public static Type FindCustomEditorType(UnityEngine.Object target, bool multiEdit)
+        {
+            if (target == null)
+            {
+                return null;
+            }
+
+            if (findCustomEditorType == null)
+            {
+                InvokeGuard.LogOnce("unity-internals:FindCustomEditorType",
+                    "Unity's CustomEditorAttributes.FindCustomEditorType was not found; inline editors draw Quetz's nested tree for every object.");
+                return null;
+            }
+
+            try
+            {
+                return findCustomEditorType.Invoke(null, new object[] { target, multiEdit }) as Type;
+            }
+            catch (Exception exception) when (exception is TargetInvocationException || exception is ArgumentException || exception is MemberAccessException)
+            {
+                InvokeGuard.LogOnce("unity-internals:FindCustomEditorType:" + exception.GetType().Name,
+                    $"Unity's CustomEditorAttributes.FindCustomEditorType failed ({exception.GetType().Name}); the inline editor draws Quetz's nested tree.");
+                return null;
+            }
+        }
+
+        /// <summary>CustomEditorAttributes.FindCustomEditorType(object or UnityEngine.Object, bool): 2022.3 takes a UnityEngine.Object, 6000.3 an object.</summary>
+        private static MethodInfo FindCustomEditorLookup()
+        {
+            Type attributes = typeof(UnityEditor.Editor).Assembly.GetType("UnityEditor.CustomEditorAttributes");
+            if (attributes == null)
+            {
+                return null;
+            }
+
+            foreach (MethodInfo method in attributes.GetMethods(AnyStatic))
+            {
+                ParameterInfo[] parameters = method.GetParameters();
+                if (method.Name == "FindCustomEditorType" && parameters.Length == 2 && parameters[0].ParameterType.IsAssignableFrom(typeof(UnityEngine.Object)) &&
+                    parameters[1].ParameterType == typeof(bool) && method.ReturnType == typeof(Type))
+                {
+                    return method;
+                }
+            }
+
+            return null;
+        }
 
         /// <summary>
         /// Gives a decorator created by <see cref="PublicDrawerRegistry"/> the attribute Unity's handler would set. False when that member

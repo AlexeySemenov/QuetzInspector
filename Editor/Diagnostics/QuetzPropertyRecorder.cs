@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using PD.QuetzInspector.Editor.Activation;
+using PD.QuetzInspector.Editor.Drawing.Lists;
+using PD.QuetzInspector.Editor.Drawing.ManagedReferences;
 using PD.QuetzInspector.Editor.State;
 using PD.QuetzInspector.Editor.Tree;
 using PD.QuetzInspector.Editor.Utilities;
@@ -26,7 +28,10 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             }
         }
 
-        /// <summary>Opens every drawn node that has children (composites, vectors, Rects, Rect parts, groups, inline hosts), like Odin.</summary>
+        /// <summary>
+        /// Opens every drawn node that has children (composites, vectors, Rects, Rect parts, groups, inline hosts, lists on their first page,
+        /// tables and managed references), like Odin; never an inline editor, and never the rows of a table (Odin records none).
+        /// </summary>
         public static bool ExpandDrawn(QuetzPropertyTree tree, ExpansionOverlay overlay, List<QuetzProperty> opened)
         {
             int before = opened.Count;
@@ -77,11 +82,12 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         }
 
         /// <summary>
-        /// The composite role only (Quetz owns no composite items, Q33): the first drawn composite in preorder, once per type. The list roles
-        /// are Phase 4's.
+        /// The list header and row roles, with Quetz's own items (MenuItems, through PropertyMenuHook), and the composite role (Quetz owns no
+        /// composite items, Q33): the first drawn list header and its first drawn row, and the first drawn composite, in preorder, once per type.
         /// </summary>
         public static void RecordContextMenus(QuetzPropertyTree tree, GoldenMasterEntry entry, HashSet<string> capturedRoles)
         {
+            PropertyMenuHook.RecordListRoles(tree, entry, capturedRoles);
             if (capturedRoles.Contains(GoldenMasterKinds.MenuComposite))
             {
                 return;
@@ -111,7 +117,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
             output.Add(Describe(node, depth, siblingIndex));
             List<QuetzProperty> children = node.BuiltChildren;
-            if (children == null)
+            if (children == null || !RecordsChildren(node))
             {
                 return;
             }
@@ -171,18 +177,124 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             object value = ReadValue(node, out string valueText);
             record.value = valueText;
             record.valueState = ValueState(node, value);
-            record.prefabOverride = IsLeafLevel(node) && node.SerializedProperty.prefabOverride;
+            record.prefabOverride = PrefabOverride(node);
             if (node.RecordKind == GoldenMasterKinds.ManagedReference)
             {
-                record.managedType = value != null ? TypeNames.Format(value.GetType()) : "null";
+                record.managedType = ManagedTypeName(value);
             }
 
-            if (node.RecordKind == GoldenMasterKinds.List && node.SerializedProperty != null && node.SerializedProperty.isArray)
+            if (node.RecordKind == GoldenMasterKinds.List)
             {
-                record.listCount = node.SerializedProperty.arraySize;
+                DescribeList(node, value, record);
+            }
+
+            if (node.Tree.Targets.Length > 1 && (node.RecordKind == GoldenMasterKinds.ManagedReference || node.RecordKind == GoldenMasterKinds.List))
+            {
+                DescribeTargets(node, record);
             }
 
             return record;
+        }
+
+        /// <summary>
+        /// The list fields as Odin records them: target 0's count (-1 for null), the settings-derived fields (ListSettings), and expanded per
+        /// Decisions.md, L23: a list without a row shared by every target (empty, or a length conflict with an empty target) is recorded open,
+        /// a null list and such a table closed.
+        /// </summary>
+        private static void DescribeList(QuetzProperty node, object value, GoldenMasterProperty record)
+        {
+            PropertyState state = node.State;
+            int count = ListInfo.LiveCount(node, 0);
+            if (count == 0 && value == null && !state.Visible)
+            {
+                // Odin shows a null list Unity serializes as the empty list it is once its drawer ran; a hidden one it records null.
+                count = -1;
+            }
+
+            record.listCount = count;
+            if (count >= 0 && record.valueState == "nullReference")
+            {
+                // A null list Unity serializes reads as the empty list Unity and Odin show.
+                record.valueState = "none";
+            }
+
+            ListSettings settings = node.List?.Settings ?? ListSettings.For(node.Member);
+            settings.Describe(state.OwnEnabled && state.Editable, record);
+            int shared = count;
+            for (int i = 1; i < node.Tree.Targets.Length && shared > 0; i++)
+            {
+                shared = Math.Min(shared, ListInfo.LiveCount(node, i));
+            }
+
+            if (count < 0)
+            {
+                record.expanded = false;
+            }
+            else if (shared == 0)
+            {
+                record.expanded = !settings.IsTable;
+            }
+        }
+
+        /// <summary>Per target: a list's live count (-1 for null) or a managed reference's runtime type, as Odin's DescribeTargets.</summary>
+        private static void DescribeTargets(QuetzProperty node, GoldenMasterProperty record)
+        {
+            int count = node.Tree.Targets.Length;
+            bool managed = node.RecordKind == GoldenMasterKinds.ManagedReference;
+            string[] types = managed ? new string[count] : null;
+            int[] counts = managed ? null : new int[count];
+            for (int i = 0; i < count; i++)
+            {
+                if (!PropertyPathWalker.TryGetValue(node, i, out object value))
+                {
+                    value = null;
+                }
+
+                if (managed)
+                {
+                    types[i] = ManagedTypeName(value);
+                }
+                else
+                {
+                    counts[i] = ListInfo.LiveCount(node, i);
+                }
+            }
+
+            record.targetManagedTypes = types;
+            record.targetCounts = counts;
+        }
+
+        private static string ManagedTypeName(object value)
+        {
+            return value != null ? TypeNames.Format(value.GetType()) : "null";
+        }
+
+        /// <summary>
+        /// A leaf-level node's own override; a list's override of its length, Array.size (Odin's flag is "length changed from the prefab": the
+        /// production project's 66 overridden lists are exactly those, an element edit alone is not, Spikes.md, SP6); a managed reference's
+        /// Unity property flag, which is also true when only a member inside the reference is overridden (Odin flags only a new or retyped
+        /// reference: departure D25). Leaves inside a managed reference record Unity's flag as well (D25). Other compound nodes record false.
+        /// </summary>
+        private static bool PrefabOverride(QuetzProperty node)
+        {
+            SerializedProperty property = node.SerializedProperty;
+            if (property == null)
+            {
+                return false;
+            }
+
+            if (node.RecordKind == GoldenMasterKinds.List)
+            {
+                SerializedProperty size = node.List?.SizeProperty;
+                return size != null && size.prefabOverride;
+            }
+
+            if (node.Kind == PropertyKind.ManagedReference)
+            {
+                return property.prefabOverride;
+            }
+
+            return IsLeafLevel(node) && property.prefabOverride;
         }
 
         /// <summary>
@@ -223,8 +335,14 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             {
                 if (node.RecordKind == GoldenMasterKinds.List)
                 {
-                    SerializedProperty size = node.SerializedProperty?.FindPropertyRelative("Array.size");
-                    return size != null && size.hasMultipleDifferentValues ? "collectionLengthConflict" : "none";
+                    // Q34: lengths that differ between the targets (PropertyState.IsMixed compares them).
+                    return node.Kind == PropertyKind.List ? "collectionLengthConflict" : "none";
+                }
+
+                if (node.Kind == PropertyKind.ManagedReference)
+                {
+                    // Q34: types that differ between the targets.
+                    return "referenceValueConflict";
                 }
 
                 if (type != null && typeof(Object).IsAssignableFrom(type))
@@ -244,7 +362,15 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 return "primitiveValueConflict";
             }
 
-            if (type != null && !type.IsValueType && type != typeof(string))
+            if (node.Kind == PropertyKind.ManagedReference && node.Managed != null && node.Managed.Shape == ManagedShape.Reference)
+            {
+                // An alias of a slot drawn earlier in the pass: Odin's reference box (Decisions.md, K29).
+                return "reference";
+            }
+
+            // AnimationCurve and Gradient are Unity leaf values: Odin records none for them even while the C# field is null (a type
+            // default's or a fresh managed reference's field), never nullReference.
+            if (type != null && !type.IsValueType && type != typeof(string) && type != typeof(AnimationCurve) && type != typeof(Gradient))
             {
                 if (value == null || (value is Object unityObject && unityObject == null))
                 {
@@ -295,18 +421,30 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             return name.EndsWith("Group", StringComparison.Ordinal) ? name.Substring(0, name.Length - "Group".Length) : name;
         }
 
+        /// <summary>A table and an inline editor record no children (Decisions.md, L25, L26): Odin records none for them.</summary>
+        private static bool RecordsChildren(QuetzProperty node)
+        {
+            return node.Kind != PropertyKind.InlineEditor && !(node.Kind == PropertyKind.List && node.List != null && node.List.Settings.IsTable);
+        }
+
         private static void ExpandDrawn(QuetzProperty node, ExpansionOverlay overlay, List<QuetzProperty> opened)
         {
-            if (!IsDrawn(node))
+            if (!IsDrawn(node) || node.Kind == PropertyKind.InlineEditor)
             {
                 return;
             }
 
             IReadOnlyList<QuetzProperty> children = node.Children;
-            if (children.Count > 0 && !node.State.Expanded && !overlay.IsOpen(node.Path))
+            if (children.Count > 0 && !node.State.Expanded && !overlay.IsOpen(node.Path, PropertyState.DefaultOpen(node)))
             {
                 overlay.SetOpen(node.Path, true);
                 opened.Add(node);
+            }
+
+            if (!RecordsChildren(node))
+            {
+                // A table opens as Odin's does (Decisions.md, L26); its rows draw no foldouts and are not recorded.
+                return;
             }
 
             for (int i = 0; i < children.Count; i++)
@@ -386,7 +524,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 }
 
                 List<QuetzProperty> children = node.BuiltChildren;
-                if (children != null)
+                if (children != null && RecordsChildren(node))
                 {
                     QuetzProperty found = FindFirstComposite(children);
                     if (found != null)

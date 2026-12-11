@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
+using PD.QuetzInspector.Editor.Drawing.InlineEditors;
 using PD.QuetzInspector.Editor.Drawing.Lanes;
+using PD.QuetzInspector.Editor.Drawing.Lists;
+using PD.QuetzInspector.Editor.Drawing.ManagedReferences;
+using PD.QuetzInspector.Editor.Drawing.Tables;
 using PD.QuetzInspector.Editor.Drawing.Terminals;
 using PD.QuetzInspector.Editor.Tree;
 using PD.QuetzInspector.Editor.Unity;
@@ -22,7 +26,10 @@ namespace PD.QuetzInspector.Editor.Drawing
         private static readonly TerminalLink composite = new TerminalLink(CompositeDrawer.Draw);
         private static readonly TerminalLink inline = new TerminalLink(InlinePropertyDrawer.Draw);
         private static readonly TerminalLink unity = new TerminalLink(UnityBridge.Draw);
-        private static readonly TerminalLink interim = new TerminalLink(InterimCollectionDrawer.Draw);
+        private static readonly TerminalLink list = new TerminalLink(ListDrawer.Draw);
+        private static readonly TerminalLink table = new TerminalLink(TableListDrawer.Draw);
+        private static readonly TerminalLink managed = new TerminalLink(ManagedReferenceDrawer.Draw);
+        private static readonly TerminalLink inlineEditor = new TerminalLink(InlineEditorDrawer.Draw);
         private static readonly TerminalLink reflected = new TerminalLink(ReflectedValueDrawer.Draw);
         private static readonly TerminalLink button = new TerminalLink(ButtonDrawer.Draw);
         private static readonly TerminalLink horizontal = new TerminalLink(HorizontalGroupDrawer.Draw);
@@ -33,9 +40,9 @@ namespace PD.QuetzInspector.Editor.Drawing
 
         public static DrawerLink Build(QuetzProperty node)
         {
-            if (node.Kind == PropertyKind.Interim && node.SerializedProperty != null && !node.UnityDrawer.HasDrawer && !node.UnityDrawer.HasDecorators)
+            if (IsCollection(node.Kind) && node.SerializedProperty != null && !node.UnityDrawer.HasDrawer && !node.UnityDrawer.HasDecorators)
             {
-                // Classification does not look up collections; their decorators are Unity's to draw or Quetz's to draw like any other.
+                // Classification does not look up a collection node's drawers; Quetz draws its decorators like any other node's.
                 node.UnityDrawer = UnityInternals.GetDrawerInfo(node.SerializedProperty);
             }
 
@@ -128,18 +135,30 @@ namespace PD.QuetzInspector.Editor.Drawing
             links.Add(link);
         }
 
-        /// <summary>Whether Unity's own field draws the node's decorators (A6): a Unity-drawn node whose decorators cannot be skipped.</summary>
+        /// <summary>
+        /// Whether Unity's own field draws the node's decorators (A6): a Unity-drawn node whose decorators cannot be skipped. Never on a list
+        /// element (Decisions.md, K33).
+        /// </summary>
         public static bool UnityDrawsDecorators(QuetzProperty node)
         {
+            if (node.ElementOf != null)
+            {
+                return false;
+            }
+
             switch (node.Kind)
             {
                 case PropertyKind.UnityDrawn:
                 case PropertyKind.UnityDefault:
-                case PropertyKind.Interim:
                     return !UnityBridge.SkipsDecorators(node);
                 default:
                     return false;
             }
+        }
+
+        private static bool IsCollection(PropertyKind kind)
+        {
+            return kind == PropertyKind.List || kind == PropertyKind.ManagedReference || kind == PropertyKind.InlineEditor;
         }
 
         /// <summary>
@@ -198,6 +217,12 @@ namespace PD.QuetzInspector.Editor.Drawing
                     return firstChild != null ? LeadingTopMargin(firstChild) : 0f;
                 case PropertyKind.UnityDrawn:
                     return UnityBridge.IsMinRow(node) ? 0f : 2f;
+                case PropertyKind.List:
+                    return node.List != null && node.List.Settings.IsTable ? TableListDrawer.LeadingTopMargin(node) : ListDrawer.LeadingTopMargin(node);
+                case PropertyKind.ManagedReference:
+                    return ManagedReferenceDrawer.LeadingTopMargin(node);
+                case PropertyKind.InlineEditor:
+                    return InlineEditorDrawer.LeadingTopMargin(node);
                 default:
                     return 2f;
             }
@@ -219,8 +244,12 @@ namespace PD.QuetzInspector.Editor.Drawing
                 case PropertyKind.UnityDrawn:
                 case PropertyKind.UnityDefault:
                     return unity;
-                case PropertyKind.Interim:
-                    return interim;
+                case PropertyKind.List:
+                    return node.List != null && node.List.Settings.IsTable ? table : list;
+                case PropertyKind.ManagedReference:
+                    return managed;
+                case PropertyKind.InlineEditor:
+                    return inlineEditor;
                 case PropertyKind.Reflected:
                     return reflected;
                 case PropertyKind.Method:

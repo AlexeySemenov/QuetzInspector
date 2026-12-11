@@ -16,7 +16,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         public const string ScopeGate = "gate";
         public const string ScopeFixtures = "fixtures";
         public const string ScopeAll = "all";
-        public const int DefaultPhase = 3;
+        public const int DefaultPhase = 4;
 
         public string OdinPath;
         public string QuetzPath;
@@ -26,7 +26,11 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         public string ReportStem;
         public bool ModelOnly;
 
-        /// <summary>3: every drawer compared; 2: the Phase 2 switch and subtree exemptions, for regression runs against Phase 2 numbers.</summary>
+        /// <summary>
+        /// 4: collections compared too, in every scope, with the collection counts and per-target fields; 3: every drawer compared, entries
+        /// with a collection out of the gate scope and compared at depth 0 in the fixtures scope; 2: the Phase 2 switch and subtree
+        /// exemptions. 2 and 3 are kept for regression runs against their own numbers.
+        /// </summary>
         public int Phase = DefaultPhase;
 
         /// <summary>The expected-text oracle of the recorded messages; none when null or empty.</summary>
@@ -35,7 +39,8 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
     /// <summary>
     /// The tolerant Odin-vs-Quetz compare of two golden-master dumps (Documentation~/GoldenMaster.md): entries are matched by key, the
-    /// model fields compared exactly, geometry with relative y (in phase 2 mode, Phase 3 drawing switched to the model only), recorded
+    /// model fields compared exactly (from phase 4 with the collection counts and per-target fields, and collections in every scope),
+    /// geometry with relative y (in phase 2 mode, Phase 3 drawing switched to the model only), recorded
     /// messages checked against an optional oracle, and anything else accepted only through an allowlist with a reason. It runs inside the project whose dump it reads, because the census rule asks that
     /// project's domain and git where a type lives.
     /// </summary>
@@ -72,7 +77,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
         /// <summary>
         /// <c>Unity [-batchmode -nographics] -projectPath &lt;p&gt; -executeMethod PD.QuetzInspector.Editor.Diagnostics.GoldenMasterDiff.RunFromCommandLine
-        /// -gmOdin &lt;file&gt; -gmQuetz &lt;file&gt; [-gmScope gate|fixtures|all] [-gmPhase 2|3] [-gmAllow &lt;tsv&gt;] [-gmExpect &lt;txt&gt;]
+        /// -gmOdin &lt;file&gt; -gmQuetz &lt;file&gt; [-gmScope gate|fixtures|all] [-gmPhase 2|3|4] [-gmAllow &lt;tsv&gt;] [-gmExpect &lt;txt&gt;]
         /// [-gmMessages &lt;tsv&gt;] [-gmReport &lt;stem&gt;] [-gmModelOnly] [-gmQuit]</c>. Relative paths are taken from the project root. Exit codes with
         /// -gmQuit: 0 pass, 1 fail, 2 could not start.
         /// </summary>
@@ -92,14 +97,14 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             };
             string phase = GoldenMasterEnvironment.GetCommandLineValue("-gmPhase");
             int code;
-            if (phase != null && phase != "2" && phase != "3")
+            if (phase != null && phase != "2" && phase != "3" && phase != "4")
             {
-                Debug.LogError($"[Quetz] Unknown compare phase '{phase}'; use 2 or 3.");
+                Debug.LogError($"[Quetz] Unknown compare phase '{phase}'; use 2, 3 or 4.");
                 code = 2;
             }
             else
             {
-                options.Phase = phase == "2" ? 2 : GoldenMasterDiffOptions.DefaultPhase;
+                options.Phase = phase == null ? GoldenMasterDiffOptions.DefaultPhase : phase[0] - '0';
                 code = Run(options, out _);
             }
 
@@ -535,13 +540,15 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
                 bool inGate = true;
                 bool depthZeroOnly = false;
+                bool collectionsCompared = options.Phase >= 4;
                 if (options.Scope == GoldenMasterDiffOptions.ScopeGate)
                 {
-                    inGate = string.IsNullOrEmpty(a.error) && !GoldenMasterDiffRules.HasCollection(a) && !GoldenMasterDiffRules.HasCollection(b);
+                    inGate = string.IsNullOrEmpty(a.error) &&
+                        (collectionsCompared || (!GoldenMasterDiffRules.HasCollection(a) && !GoldenMasterDiffRules.HasCollection(b)));
                 }
                 else if (options.Scope == GoldenMasterDiffOptions.ScopeFixtures)
                 {
-                    depthZeroOnly = GoldenMasterDiffRules.HasCollection(a) || GoldenMasterDiffRules.HasCollection(b);
+                    depthZeroOnly = !collectionsCompared && (GoldenMasterDiffRules.HasCollection(a) || GoldenMasterDiffRules.HasCollection(b));
                 }
 
                 if (inGate)
@@ -783,17 +790,30 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
                     foreach (GoldenMasterContextMenu menu in entry.contextMenus)
                     {
-                        if (menu.role == GoldenMasterKinds.MenuListHeader || menu.role == GoldenMasterKinds.MenuListRow)
+                        bool listRole = menu.role == GoldenMasterKinds.MenuListHeader || menu.role == GoldenMasterKinds.MenuListRow;
+                        if (listRole && options.Phase < 4)
                         {
                             GoldenMasterDiffReport.Count(report.RuleCounts, GoldenMasterDiffRules.RuleListMenus);
                             continue;
                         }
 
                         string menuKey = entry.type + "\n" + menu.role;
-                        if (!menus.ContainsKey(menuKey))
+                        if (menus.ContainsKey(menuKey))
                         {
-                            menus.Add(menuKey, menu.items ?? Array.Empty<string>());
+                            continue;
                         }
+
+                        string[] items = menu.items ?? Array.Empty<string>();
+                        if (listRole && dump == odin)
+                        {
+                            items = GoldenMasterDiffRules.FilterOdinListMenu(menu.role, items, out int dropped);
+                            for (int i = 0; i < dropped; i++)
+                            {
+                                GoldenMasterDiffReport.Count(report.RuleCounts, GoldenMasterDiffRules.RuleListMenuItems);
+                            }
+                        }
+
+                        menus.Add(menuKey, items);
                     }
                 }
 
@@ -893,6 +913,8 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                         return Number(StatusCount(GoldenMasterEntryResult.ModelOnly));
                     case "allowed":
                         return Number(StatusCount(GoldenMasterEntryResult.Allowed));
+                    case "failed":
+                        return Number(StatusCount(GoldenMasterEntryResult.Failed));
                     case "quetzDirtied":
                         return Number(report.QuetzDirtied);
                     case "messageEntries":
@@ -1104,7 +1126,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 private void CompareModel(GoldenMasterProperty a, GoldenMasterProperty b, string path, Dictionary<string, int> odinChildren,
                     Dictionary<string, int> quetzChildren)
                 {
-                    foreach (string field in GoldenMasterDiffRules.ModelFields)
+                    foreach (string field in GoldenMasterDiffRules.ModelFieldsFor(owner.options.Phase))
                     {
                         if (field == "expanded" && !odinChildren.ContainsKey(path) && !quetzChildren.ContainsKey(path))
                         {

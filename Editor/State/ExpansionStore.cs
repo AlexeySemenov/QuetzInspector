@@ -8,14 +8,16 @@ namespace PD.QuetzInspector.Editor.State
 {
     /// <summary>
     /// Which foldouts are open (Decisions.md Q31): keyed by the target type and the node path, indices included, shared across
-    /// instances of a type, collapsed by default, kept across tree rebuilds and persisted per user in
-    /// Library/QuetzInspector/Expansion.json. Only open keys are stored; closing removes the key.
+    /// instances of a type, kept across tree rebuilds and persisted per user in Library/QuetzInspector/Expansion.json. A node is collapsed by
+    /// default, so only its open key is stored; a node that starts open (a list with DefaultExpandedState, an InlineEditor with Expanded) keeps
+    /// a closed key instead once the user closes it (Decisions.md, K34).
     /// </summary>
     internal static class ExpansionStore
     {
         private const string FilePath = "Library/QuetzInspector/Expansion.json";
 
         private static HashSet<string> open;
+        private static HashSet<string> closed;
         private static bool changed;
         private static bool hooked;
 
@@ -26,14 +28,20 @@ namespace PD.QuetzInspector.Editor.State
 
         public static bool IsOpen(string key)
         {
+            return IsOpen(key, false);
+        }
+
+        /// <summary>Whether the node is open; <paramref name="defaultOpen"/> is its state before the user ever toggled it.</summary>
+        public static bool IsOpen(string key, bool defaultOpen)
+        {
             EnsureLoaded();
-            return open.Contains(key);
+            return defaultOpen ? !closed.Contains(key) : open.Contains(key);
         }
 
         public static void SetOpen(string key, bool isOpen)
         {
             EnsureLoaded();
-            bool moved = isOpen ? open.Add(key) : open.Remove(key);
+            bool moved = isOpen ? open.Add(key) | closed.Remove(key) : open.Remove(key) | closed.Add(key);
             changed |= moved;
         }
 
@@ -45,6 +53,7 @@ namespace PD.QuetzInspector.Editor.State
             }
 
             open = new HashSet<string>(StringComparer.Ordinal);
+            closed = new HashSet<string>(StringComparer.Ordinal);
             if (!hooked)
             {
                 hooked = true;
@@ -60,6 +69,11 @@ namespace PD.QuetzInspector.Editor.State
                     if (stored?.open != null)
                     {
                         open.UnionWith(stored.open);
+                    }
+
+                    if (stored?.closed != null)
+                    {
+                        closed.UnionWith(stored.closed);
                     }
                 }
             }
@@ -80,10 +94,12 @@ namespace PD.QuetzInspector.Editor.State
             changed = false;
             List<string> keys = new List<string>(open);
             keys.Sort(StringComparer.Ordinal);
+            List<string> closedKeys = new List<string>(closed);
+            closedKeys.Sort(StringComparer.Ordinal);
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(FilePath) ?? ".");
-                File.WriteAllText(FilePath, JsonUtility.ToJson(new StoredKeys { open = keys }, true));
+                File.WriteAllText(FilePath, JsonUtility.ToJson(new StoredKeys { open = keys, closed = closedKeys }, true));
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException || exception is ArgumentException)
             {
@@ -95,24 +111,62 @@ namespace PD.QuetzInspector.Editor.State
         private sealed class StoredKeys
         {
             public List<string> open = new List<string>();
+            public List<string> closed = new List<string>();
         }
     }
 
-    /// <summary>In-memory expansion used instead of the store by the dumper and InspectAll: starts collapsed, discarded with the tree.</summary>
+    /// <summary>
+    /// In-memory expansion used instead of the store by the dumper and InspectAll: starts at each node's default, discarded with the tree. A
+    /// nested tree (an inline editor) gets a view of its host's overlay under the host node's path, so one dump pass opens and closes both.
+    /// </summary>
     internal sealed class ExpansionOverlay
     {
-        private readonly HashSet<string> open = new HashSet<string>(StringComparer.Ordinal);
+        private readonly HashSet<string> open;
+        private readonly HashSet<string> closed;
+        private readonly string prefix;
+
+        public ExpansionOverlay()
+        {
+            open = new HashSet<string>(StringComparer.Ordinal);
+            closed = new HashSet<string>(StringComparer.Ordinal);
+            prefix = string.Empty;
+        }
+
+        private ExpansionOverlay(ExpansionOverlay host, string hostPath)
+        {
+            open = host.open;
+            closed = host.closed;
+            prefix = host.prefix + hostPath + "/";
+        }
+
+        /// <summary>A view of this overlay for the nested tree of the node at <paramref name="hostPath"/>.</summary>
+        public ExpansionOverlay Nested(string hostPath)
+        {
+            return new ExpansionOverlay(this, hostPath);
+        }
 
         public bool IsOpen(string path)
         {
-            return open.Contains(path);
+            return IsOpen(path, false);
+        }
+
+        public bool IsOpen(string path, bool defaultOpen)
+        {
+            string key = Key(path);
+            return defaultOpen ? !closed.Contains(key) : open.Contains(key);
         }
 
         public bool SetOpen(string path, bool isOpen)
         {
-            return isOpen ? open.Add(path) : open.Remove(path);
+            string key = Key(path);
+            return isOpen ? open.Add(key) | closed.Remove(key) : open.Remove(key) | closed.Add(key);
         }
 
         public int Count => open.Count;
+
+        private string Key(string path)
+        {
+            return prefix.Length == 0 ? path : prefix + path;
+        }
     }
 }

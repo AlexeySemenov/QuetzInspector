@@ -40,6 +40,12 @@ namespace PD.QuetzInspector.Editor.Tree
 
         public string NiceName;
 
+        /// <summary>The entry every element of a list shares (ElementEntries): its Member and Name are the list's.</summary>
+        public bool IsElement;
+
+        /// <summary>The list's own entry, for an element entry; null otherwise.</summary>
+        public MemberEntry CollectionEntry;
+
         private string getterKey;
         private string getterFault;
         private string hashKey;

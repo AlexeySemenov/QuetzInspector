@@ -1,57 +1,73 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
+using PD.QuetzInspector.Editor.Tree;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
 namespace PD.QuetzInspector.Editor.Resolvers
 {
-    /// <summary>Fills <paramref name="components"/> (length 4 or more) with a vector member's components; false for a null owner.</summary>
-    internal delegate bool VectorReader(object owner, double[] components);
+    /// <summary>A read along a step sequence from a target object; <paramref name="indices"/> holds one index per element step, in order.</summary>
+    internal delegate bool IndexedReader<T>(object target, int[] indices, out T value);
+
+    /// <summary>Fills <paramref name="components"/> (length 4 or more) with a vector's components at the end of a step sequence.</summary>
+    internal delegate bool IndexedVectorReader(object target, int[] indices, double[] components);
 
     /// <summary>
-    /// Compiled reads of serialized and reflected members, so Layout runs no FieldInfo/PropertyInfo reflection: the chain of fields from a
-    /// target to a node's parent (struct steps read boxed copies, as FieldInfo.GetValue does), a member's value as an object, and typed reads
-    /// (number, vector components, Unity object, string) that box nothing. Each is compiled once per chain or member for the domain; a body
-    /// that will not compile reads through reflection, logged once. Property getters are project code: call their readers inside InvokeGuard.
+    /// Compiled reads of serialized and reflected members, so Layout runs no FieldInfo/PropertyInfo reflection. A read walks a step sequence
+    /// (PathStep: a field, or an element of an array or List&lt;T&gt; whose index the call passes in) from a target object: the chain to a node's
+    /// parent (struct steps read boxed copies, as FieldInfo.GetValue does), and typed reads of a node's own value (number, vector components,
+    /// Unity object, string, object) that box nothing. Each is compiled once per step sequence for the domain, so every element of a list shares
+    /// one compile; an index out of range or a null owner on the way reads as missing. A body that will not compile reads through reflection,
+    /// logged once. A member's value on its owner is compiled once per member; property getters are project code: call their readers inside
+    /// InvokeGuard.
     /// </summary>
     internal static class CompiledAccessors
     {
-        private static readonly ExpressionReader<object> identity = Identity;
-        private static readonly Dictionary<ChainKey, ExpressionReader<object>> chains = new Dictionary<ChainKey, ExpressionReader<object>>();
+        private static readonly IndexedReader<object> identity = Identity;
+        private static readonly ExpressionReader<object> unbound = Unbound;
+        private static readonly Dictionary<PathShape, IndexedReader<object>> parents = new Dictionary<PathShape, IndexedReader<object>>();
         private static readonly Dictionary<MemberInfo, ExpressionReader<object>> values = new Dictionary<MemberInfo, ExpressionReader<object>>();
-        private static readonly Dictionary<MemberInfo, ExpressionReader<double>> numbers = new Dictionary<MemberInfo, ExpressionReader<double>>();
-        private static readonly Dictionary<MemberInfo, VectorReader> vectors = new Dictionary<MemberInfo, VectorReader>();
-        private static readonly Dictionary<MemberInfo, ExpressionReader<Object>> objects = new Dictionary<MemberInfo, ExpressionReader<Object>>();
-        private static readonly Dictionary<MemberInfo, ExpressionReader<string>> texts = new Dictionary<MemberInfo, ExpressionReader<string>>();
-        private static readonly Dictionary<TargetKey, ExpressionReader<double>> numbersFromTarget = new Dictionary<TargetKey, ExpressionReader<double>>();
-        private static readonly Dictionary<TargetKey, ExpressionReader<Object>> objectsFromTarget = new Dictionary<TargetKey, ExpressionReader<Object>>();
-        private static readonly Dictionary<TargetKey, ExpressionReader<string>> textsFromTarget = new Dictionary<TargetKey, ExpressionReader<string>>();
-        private static readonly Dictionary<TargetKey, ExpressionReader<object>> valuesFromTarget = new Dictionary<TargetKey, ExpressionReader<object>>();
-        private static readonly Dictionary<TargetKey, VectorReader> vectorsFromTarget = new Dictionary<TargetKey, VectorReader>();
+        private static readonly Dictionary<PathShape, IndexedReader<double>> numbersAt = new Dictionary<PathShape, IndexedReader<double>>();
+        private static readonly Dictionary<PathShape, IndexedReader<Object>> objectsAt = new Dictionary<PathShape, IndexedReader<Object>>();
+        private static readonly Dictionary<PathShape, IndexedReader<string>> textsAt = new Dictionary<PathShape, IndexedReader<string>>();
+        private static readonly Dictionary<PathShape, IndexedReader<object>> valuesAt = new Dictionary<PathShape, IndexedReader<object>>();
+        private static readonly Dictionary<PathShape, IndexedVectorReader> vectorsAt = new Dictionary<PathShape, IndexedVectorReader>();
         private static readonly string[] componentNames = { "x", "y", "z", "w" };
 
         /// <summary>How many readers would not compile and read through reflection instead.</summary>
         public static int FallbackCount { get; private set; }
 
-        /// <summary>From a target object to the parent the chain's last field lives on; false when an owner on the way is null.</summary>
-        public static ExpressionReader<object> ParentChain(FieldInfo[] chain)
+        /// <summary>From a target object to the object at the end of <paramref name="steps"/>; false when an owner on the way, or that object, is null.</summary>
+        public static IndexedReader<object> Parent(PathStep[] steps)
         {
-            if (chain == null || chain.Length == 0)
+            if (steps == null || steps.Length == 0)
             {
                 return identity;
             }
 
-            ChainKey key = new ChainKey(chain);
-            if (!chains.TryGetValue(key, out ExpressionReader<object> reader))
+            PathShape key = new PathShape(steps);
+            if (!parents.TryGetValue(key, out IndexedReader<object> reader))
             {
-                reader = CompileChain(chain);
-                chains.Add(key, reader);
+                reader = CompileParent(steps);
+                parents.Add(key, reader);
             }
 
             return reader;
+        }
+
+        /// <summary><paramref name="reader"/> with a node's indices bound once, so a call allocates nothing.</summary>
+        public static ExpressionReader<object> Bind(IndexedReader<object> reader, int[] indices)
+        {
+            if (reader == identity)
+            {
+                return unbound;
+            }
+
+            return (object target, out object value) => reader(target, indices, out value);
         }
 
         /// <summary>A field's or readable property's value on its owner, boxed when it is a value type; a static member ignores the owner.</summary>
@@ -59,169 +75,106 @@ namespace PD.QuetzInspector.Editor.Resolvers
         {
             if (!values.TryGetValue(member, out ExpressionReader<object> reader))
             {
-                reader = Compile<object>(member, read => read.Type == typeof(object) ? read : Expression.Convert(read, typeof(object)),
-                    raw => raw);
+                reader = CompileMember(member);
                 values.Add(member, reader);
             }
 
             return reader;
         }
 
-        /// <summary>A numeric scalar member converted to double (int, long, the small integers, float, double); null for any other type.</summary>
-        public static ExpressionReader<double> Number(MemberInfo member)
+        /// <summary>A numeric scalar (int, long, the small integers, float, double) at the end of <paramref name="steps"/>, as double; null for another type.</summary>
+        public static IndexedReader<double> NumberAt(PathStep[] steps)
         {
-            if (!numbers.TryGetValue(member, out ExpressionReader<double> reader))
+            return At(numbersAt, steps, type => IsNumber(type), read => Expression.Convert(read, typeof(double)),
+                raw => Convert.ToDouble(raw, CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>A UnityEngine.Object at the end of <paramref name="steps"/>, by reference; null for another type.</summary>
+        public static IndexedReader<Object> UnityObjectAt(PathStep[] steps)
+        {
+            return At(objectsAt, steps, type => typeof(Object).IsAssignableFrom(type), read => Expression.Convert(read, typeof(Object)), raw => raw as Object);
+        }
+
+        /// <summary>A string at the end of <paramref name="steps"/>; null for another type.</summary>
+        public static IndexedReader<string> TextAt(PathStep[] steps)
+        {
+            return At(textsAt, steps, type => type == typeof(string), read => read, raw => raw as string);
+        }
+
+        /// <summary>The value at the end of <paramref name="steps"/> as an object (boxed only when it is a value type); a null value reads as null.</summary>
+        public static IndexedReader<object> ValueAt(PathStep[] steps)
+        {
+            return At(valuesAt, steps, type => true, read => read.Type == typeof(object) ? read : Expression.Convert(read, typeof(object)), raw => raw);
+        }
+
+        /// <summary>A Vector2/3/4 or Vector2Int/3Int at the end of <paramref name="steps"/>, its components as doubles, x y z w; null for another type.</summary>
+        public static IndexedVectorReader VectorAt(PathStep[] steps)
+        {
+            if (steps == null || steps.Length == 0)
             {
-                reader = IsNumber(TypeOf(member)) ? Compile<double>(member, read => Expression.Convert(read, typeof(double)), raw => Convert.ToDouble(raw, CultureInfo.InvariantCulture)) : null;
-                numbers.Add(member, reader);
+                return null;
             }
 
-            return reader;
-        }
-
-        /// <summary>A Vector2/3/4 or Vector2Int/3Int member's components as doubles, x y z w; null for any other type.</summary>
-        public static VectorReader Vector(MemberInfo member)
-        {
-            if (!vectors.TryGetValue(member, out VectorReader reader))
-            {
-                reader = ComponentCount(TypeOf(member)) > 0 ? CompileVector(member) : null;
-                vectors.Add(member, reader);
-            }
-
-            return reader;
-        }
-
-        /// <summary>A UnityEngine.Object member by reference; null for any other type.</summary>
-        public static ExpressionReader<Object> UnityObject(MemberInfo member)
-        {
-            if (!objects.TryGetValue(member, out ExpressionReader<Object> reader))
-            {
-                reader = typeof(Object).IsAssignableFrom(TypeOf(member))
-                    ? Compile<Object>(member, read => Expression.Convert(read, typeof(Object)), raw => raw as Object)
-                    : null;
-                objects.Add(member, reader);
-            }
-
-            return reader;
-        }
-
-        /// <summary>A string member; null for any other type.</summary>
-        public static ExpressionReader<string> Text(MemberInfo member)
-        {
-            if (!texts.TryGetValue(member, out ExpressionReader<string> reader))
-            {
-                reader = TypeOf(member) == typeof(string) ? Compile<string>(member, read => read, raw => raw as string) : null;
-                texts.Add(member, reader);
-            }
-
-            return reader;
-        }
-
-        /// <summary>
-        /// <see cref="Number"/> read straight from a target through the parent <paramref name="chain"/> (PropertyPathWalker.ParentFields): no
-        /// struct parent is boxed on the way. Null for a member that is not a numeric scalar.
-        /// </summary>
-        public static ExpressionReader<double> NumberFromTarget(FieldInfo[] chain, MemberInfo member)
-        {
-            return FromTarget(numbersFromTarget, chain, member, IsNumber(TypeOf(member)), read => Expression.Convert(read, typeof(double)), Number);
-        }
-
-        /// <summary><see cref="UnityObject"/> read straight from a target through the parent chain; null for any other type.</summary>
-        public static ExpressionReader<Object> UnityObjectFromTarget(FieldInfo[] chain, MemberInfo member)
-        {
-            return FromTarget(objectsFromTarget, chain, member, typeof(Object).IsAssignableFrom(TypeOf(member)), read => Expression.Convert(read, typeof(Object)), UnityObject);
-        }
-
-        /// <summary><see cref="Text"/> read straight from a target through the parent chain; null for any other type.</summary>
-        public static ExpressionReader<string> TextFromTarget(FieldInfo[] chain, MemberInfo member)
-        {
-            return FromTarget(textsFromTarget, chain, member, TypeOf(member) == typeof(string), read => read, Text);
-        }
-
-        /// <summary><see cref="MemberValue"/> read straight from a target through the parent chain (boxed only when the member is a value type).</summary>
-        public static ExpressionReader<object> ValueFromTarget(FieldInfo[] chain, MemberInfo member)
-        {
-            return FromTarget(valuesFromTarget, chain, member, TypeOf(member) != null,
-                read => read.Type == typeof(object) ? read : Expression.Convert(read, typeof(object)), MemberValue);
-        }
-
-        /// <summary><see cref="Vector"/> read straight from a target through the parent chain; null for any other type.</summary>
-        public static VectorReader VectorFromTarget(FieldInfo[] chain, MemberInfo member)
-        {
-            TargetKey key = new TargetKey(chain, member);
-            if (vectorsFromTarget.TryGetValue(key, out VectorReader reader))
+            PathShape key = new PathShape(steps);
+            if (vectorsAt.TryGetValue(key, out IndexedVectorReader reader))
             {
                 return reader;
             }
 
-            int count = ComponentCount(TypeOf(member));
-            if (count == 0 || chain == null)
+            int count = ComponentCount(steps[steps.Length - 1].ValueType);
+            if (count == 0)
             {
-                vectorsFromTarget.Add(key, null);
+                vectorsAt.Add(key, null);
                 return null;
             }
 
             try
             {
-                reader = (VectorReader)CompileFromTarget(chain, member, typeof(double[]), (read, components) =>
+                ParameterExpression target = Expression.Parameter(typeof(object), "target");
+                ParameterExpression indices = Expression.Parameter(typeof(int[]), "indices");
+                ParameterExpression components = Expression.Parameter(typeof(double[]), "components");
+                LabelTarget done = Expression.Label(typeof(bool), "done");
+                Expression missing = Expression.Return(done, Expression.Constant(false));
+                List<ParameterExpression> variables = new List<ParameterExpression>();
+                List<Expression> body = new List<Expression>();
+                Expression read = AppendSteps(target, indices, steps, missing, variables, body, false);
+                ParameterExpression vector = Expression.Variable(read.Type, "vector");
+                variables.Add(vector);
+                body.Add(Expression.Assign(vector, read));
+                for (int i = 0; i < count; i++)
                 {
-                    ParameterExpression vector = Expression.Variable(read.Type, "vector");
-                    List<Expression> steps = new List<Expression> { Expression.Assign(vector, read) };
-                    for (int i = 0; i < count; i++)
+                    body.Add(Expression.Assign(Expression.ArrayAccess(components, Expression.Constant(i)),
+                        Expression.Convert(Expression.PropertyOrField(vector, componentNames[i]), typeof(double))));
+                }
+
+                body.Add(Expression.Label(done, Expression.Constant(true)));
+                reader = Expression.Lambda<IndexedVectorReader>(Expression.Block(typeof(bool), variables, body), target, indices, components).Compile();
+            }
+            catch (Exception exception) when (IsCompileFailure(exception))
+            {
+                LogFallback(steps[steps.Length - 1], exception);
+                ReflectedPath path = new ReflectedPath(steps, false);
+                reader = (object target, int[] indices, double[] components) =>
+                {
+                    if (!path.Read(target, indices, out object boxed) || boxed == null)
                     {
-                        steps.Add(Expression.Assign(Expression.ArrayAccess(components, Expression.Constant(i)),
-                            Expression.Convert(Expression.PropertyOrField(vector, componentNames[i]), typeof(double))));
+                        return false;
                     }
 
-                    return Expression.Block(new[] { vector }, steps);
-                });
-            }
-            catch (Exception exception) when (exception is ArgumentException || exception is InvalidOperationException || exception is NotSupportedException ||
-                exception is MemberAccessException || exception is InvalidProgramException)
-            {
-                LogFallback(member, exception);
-                ExpressionReader<object> parent = ParentChain(chain);
-                VectorReader onParent = Vector(member);
-                reader = (object target, double[] components) => parent(target, out object owner) && onParent(owner, components);
-            }
+                    for (int i = 0; i < count; i++)
+                    {
+                        Type type = boxed.GetType();
+                        object component = type.GetField(componentNames[i]) != null
+                            ? type.GetField(componentNames[i]).GetValue(boxed)
+                            : type.GetProperty(componentNames[i])?.GetValue(boxed, null);
+                        components[i] = Convert.ToDouble(component, CultureInfo.InvariantCulture);
+                    }
 
-            vectorsFromTarget.Add(key, reader);
-            return reader;
-        }
-
-        private static ExpressionReader<T> FromTarget<T>(Dictionary<TargetKey, ExpressionReader<T>> cache, FieldInfo[] chain, MemberInfo member, bool applies,
-            Func<Expression, Expression> convert, Func<MemberInfo, ExpressionReader<T>> onParent)
-        {
-            TargetKey key = new TargetKey(chain, member);
-            if (cache.TryGetValue(key, out ExpressionReader<T> reader))
-            {
-                return reader;
-            }
-
-            if (!applies || chain == null)
-            {
-                cache.Add(key, null);
-                return null;
-            }
-
-            try
-            {
-                reader = (ExpressionReader<T>)CompileFromTarget(chain, member, typeof(T).MakeByRefType(), (read, value) => Expression.Assign(value, convert(read)));
-            }
-            catch (Exception exception) when (exception is ArgumentException || exception is InvalidOperationException || exception is NotSupportedException ||
-                exception is MemberAccessException || exception is InvalidProgramException)
-            {
-                LogFallback(member, exception);
-                ExpressionReader<object> parent = ParentChain(chain);
-                ExpressionReader<T> memberReader = onParent(member);
-                reader = (object target, out T value) =>
-                {
-                    value = default;
-                    return parent(target, out object owner) && memberReader(owner, out value);
+                    return true;
                 };
             }
 
-            cache.Add(key, reader);
+            vectorsAt.Add(key, reader);
             return reader;
         }
 
@@ -241,55 +194,149 @@ namespace PD.QuetzInspector.Editor.Resolvers
             return type == typeof(Vector4) ? 4 : 0;
         }
 
-        private static bool Identity(object context, out object value)
+        private static IndexedReader<T> At<T>(Dictionary<PathShape, IndexedReader<T>> cache, PathStep[] steps, Func<Type, bool> applies,
+            Func<Expression, Expression> convert, Func<object, T> convertRaw)
         {
-            value = context;
+            if (steps == null || steps.Length == 0)
+            {
+                return null;
+            }
+
+            PathShape key = new PathShape(steps);
+            if (cache.TryGetValue(key, out IndexedReader<T> reader))
+            {
+                return reader;
+            }
+
+            Type last = steps[steps.Length - 1].ValueType;
+            if (last == null || !applies(last))
+            {
+                cache.Add(key, null);
+                return null;
+            }
+
+            try
+            {
+                ParameterExpression target = Expression.Parameter(typeof(object), "target");
+                ParameterExpression indices = Expression.Parameter(typeof(int[]), "indices");
+                ParameterExpression output = Expression.Parameter(typeof(T).MakeByRefType(), "value");
+                LabelTarget done = Expression.Label(typeof(bool), "done");
+                Expression missing = Expression.Block(Expression.Assign(output, Expression.Default(typeof(T))), Expression.Return(done, Expression.Constant(false)));
+                List<ParameterExpression> variables = new List<ParameterExpression>();
+                List<Expression> body = new List<Expression>();
+                Expression read = AppendSteps(target, indices, steps, missing, variables, body, false);
+                body.Add(Expression.Assign(output, convert(read)));
+                body.Add(Expression.Label(done, Expression.Constant(true)));
+                reader = Expression.Lambda<IndexedReader<T>>(Expression.Block(typeof(bool), variables, body), target, indices, output).Compile();
+            }
+            catch (Exception exception) when (IsCompileFailure(exception))
+            {
+                LogFallback(steps[steps.Length - 1], exception);
+                ReflectedPath path = new ReflectedPath(steps, false);
+                reader = (object target, int[] indices, out T value) =>
+                {
+                    bool read = path.Read(target, indices, out object raw);
+                    value = read ? convertRaw(raw) : default;
+                    return read;
+                };
+            }
+
+            cache.Add(key, reader);
+            return reader;
+        }
+
+        private static bool Identity(object target, int[] indices, out object value)
+        {
+            value = target;
             return true;
         }
 
-        private static ExpressionReader<object> CompileChain(FieldInfo[] chain)
+        private static bool Unbound(object target, out object value)
+        {
+            value = target;
+            return true;
+        }
+
+        private static IndexedReader<object> CompileParent(PathStep[] steps)
         {
             try
             {
                 ParameterExpression target = Expression.Parameter(typeof(object), "target");
+                ParameterExpression indices = Expression.Parameter(typeof(int[]), "indices");
                 ParameterExpression output = Expression.Parameter(typeof(object).MakeByRefType(), "parent");
                 LabelTarget done = Expression.Label(typeof(bool), "done");
                 Expression missing = Expression.Block(Expression.Assign(output, Expression.Constant(null)), Expression.Return(done, Expression.Constant(false)));
                 List<ParameterExpression> variables = new List<ParameterExpression>();
                 List<Expression> body = new List<Expression>();
-                Expression current = AppendChain(target, chain, missing, variables, body);
+                Expression current = AppendSteps(target, indices, steps, missing, variables, body, true);
                 body.Add(Expression.Assign(output, Expression.Convert(current, typeof(object))));
                 body.Add(Expression.Label(done, Expression.Constant(true)));
-                return Expression.Lambda<ExpressionReader<object>>(Expression.Block(typeof(bool), variables, body), target, output).Compile();
+                return Expression.Lambda<IndexedReader<object>>(Expression.Block(typeof(bool), variables, body), target, indices, output).Compile();
             }
-            catch (Exception exception) when (exception is ArgumentException || exception is InvalidOperationException || exception is NotSupportedException ||
-                exception is MemberAccessException || exception is InvalidProgramException)
+            catch (Exception exception) when (IsCompileFailure(exception))
             {
-                LogFallback(chain[chain.Length - 1], exception);
-                return new ReflectedChain(chain).Read;
+                LogFallback(steps[steps.Length - 1], exception);
+                return new ReflectedPath(steps, true).Read;
             }
         }
 
-        /// <summary>The chain's field reads from <paramref name="start"/>; a struct step is copied into a local, never boxed.</summary>
-        private static Expression AppendChain(Expression start, FieldInfo[] chain, Expression missing, List<ParameterExpression> variables, List<Expression> body)
+        /// <summary>
+        /// The steps' reads from <paramref name="start"/>; a struct step is copied into a local, never boxed. Every step but the last is
+        /// null-checked, and the last one too when <paramref name="checkLast"/> (a parent must exist; a value may be null).
+        /// </summary>
+        private static Expression AppendSteps(Expression start, ParameterExpression indices, PathStep[] steps, Expression missing, List<ParameterExpression> variables,
+            List<Expression> body, bool checkLast)
         {
             Expression current = start;
-            for (int i = 0; i < chain.Length; i++)
+            int element = 0;
+            for (int i = 0; i < steps.Length; i++)
             {
-                FieldInfo field = chain[i];
-                Expression owner = field.IsStatic ? null : OwnerAs(current, field.DeclaringType, missing, variables, body);
-                ParameterExpression step = Expression.Variable(field.FieldType);
-                variables.Add(step);
-                body.Add(Expression.Assign(step, Expression.Field(owner, field)));
-                if (!field.FieldType.IsValueType)
+                PathStep step = steps[i];
+                ParameterExpression read;
+                if (step.IsElement)
                 {
-                    body.Add(Expression.IfThen(Expression.ReferenceEqual(step, Expression.Constant(null, field.FieldType)), missing));
+                    read = AppendElement(current, indices, element, step, missing, variables, body);
+                    element++;
+                }
+                else
+                {
+                    FieldInfo field = step.Field;
+                    Expression owner = field.IsStatic ? null : OwnerAs(current, field.DeclaringType, missing, variables, body);
+                    read = Expression.Variable(field.FieldType);
+                    variables.Add(read);
+                    body.Add(Expression.Assign(read, Expression.Field(owner, field)));
                 }
 
-                current = step;
+                if ((i < steps.Length - 1 || checkLast) && !read.Type.IsValueType)
+                {
+                    body.Add(Expression.IfThen(Expression.ReferenceEqual(read, Expression.Constant(null, read.Type)), missing));
+                }
+
+                current = read;
             }
 
             return current;
+        }
+
+        /// <summary>Element <c>indices[position]</c> of the array or List&lt;T&gt; in <paramref name="current"/>; an index out of range is missing.</summary>
+        private static ParameterExpression AppendElement(Expression current, ParameterExpression indices, int position, PathStep step, Expression missing,
+            List<ParameterExpression> variables, List<Expression> body)
+        {
+            Type collectionType = step.CollectionType;
+            Expression collection = OwnerAs(current, collectionType, missing, variables, body);
+            ParameterExpression index = Expression.Variable(typeof(int), "index");
+            variables.Add(index);
+            body.Add(Expression.Assign(index, Expression.ArrayIndex(indices, Expression.Constant(position))));
+            Expression count = collectionType.IsArray ? (Expression)Expression.ArrayLength(collection) : Expression.Property(collection, "Count");
+            body.Add(Expression.IfThen(
+                Expression.OrElse(Expression.LessThan(index, Expression.Constant(0)), Expression.GreaterThanOrEqual(index, count)), missing));
+            ParameterExpression read = Expression.Variable(step.ValueType);
+            variables.Add(read);
+            Expression item = collectionType.IsArray
+                ? (Expression)Expression.ArrayIndex(collection, index)
+                : Expression.MakeIndex(collection, collectionType.GetProperty("Item"), new Expression[] { index });
+            body.Add(Expression.Assign(read, item));
+            return read;
         }
 
         /// <summary><paramref name="current"/> as <paramref name="declaring"/>: unboxed from object, or cast with a type check.</summary>
@@ -313,105 +360,26 @@ namespace PD.QuetzInspector.Editor.Resolvers
             return cast;
         }
 
-        /// <summary>
-        /// A member read from a target object through its parent chain in one compiled body: a struct owner on the way is read in place, so a
-        /// typed read (number, vector, object, text) boxes nothing. False when an owner on the way is null.
-        /// </summary>
-        private static Delegate CompileFromTarget(FieldInfo[] chain, MemberInfo member, Type output, Func<Expression, ParameterExpression, Expression> finish)
-        {
-            ParameterExpression target = Expression.Parameter(typeof(object), "target");
-            ParameterExpression result = Expression.Parameter(output, "value");
-            LabelTarget done = Expression.Label(typeof(bool), "done");
-            Expression missing = output.IsByRef
-                ? Expression.Block(Expression.Assign(result, Expression.Default(output.GetElementType())), Expression.Return(done, Expression.Constant(false)))
-                : (Expression)Expression.Return(done, Expression.Constant(false));
-            List<ParameterExpression> variables = new List<ParameterExpression>();
-            List<Expression> body = new List<Expression>();
-            Expression current = AppendChain(target, chain, missing, variables, body);
-            Expression read;
-            if (member is FieldInfo field)
-            {
-                read = Expression.Field(field.IsStatic ? null : OwnerAs(current, field.DeclaringType, missing, variables, body), field);
-            }
-            else
-            {
-                PropertyInfo property = (PropertyInfo)member;
-                read = Expression.Property(property.GetGetMethod(true).IsStatic ? null : OwnerAs(current, property.DeclaringType, missing, variables, body), property);
-            }
-
-            body.Add(finish(read, result));
-            body.Add(Expression.Label(done, Expression.Constant(true)));
-            Type delegateType = output.IsByRef ? typeof(ExpressionReader<>).MakeGenericType(output.GetElementType()) : typeof(VectorReader);
-            return Expression.Lambda(delegateType, Expression.Block(typeof(bool), variables, body), target, result).Compile();
-        }
-
-        private static ExpressionReader<T> Compile<T>(MemberInfo member, Func<Expression, Expression> convert, Func<object, T> convertRaw)
+        private static ExpressionReader<object> CompileMember(MemberInfo member)
         {
             try
             {
                 ParameterExpression owner = Expression.Parameter(typeof(object), "owner");
-                ParameterExpression output = Expression.Parameter(typeof(T).MakeByRefType(), "value");
+                ParameterExpression output = Expression.Parameter(typeof(object).MakeByRefType(), "value");
                 Expression read = Read(owner, member);
                 if (read == null)
                 {
                     return null;
                 }
 
-                BlockExpression body = Expression.Block(typeof(bool), Expression.Assign(output, convert(read)), Expression.Constant(true));
-                return Expression.Lambda<ExpressionReader<T>>(body, owner, output).Compile();
+                Expression boxed = read.Type == typeof(object) ? read : Expression.Convert(read, typeof(object));
+                BlockExpression body = Expression.Block(typeof(bool), Expression.Assign(output, boxed), Expression.Constant(true));
+                return Expression.Lambda<ExpressionReader<object>>(body, owner, output).Compile();
             }
-            catch (Exception exception) when (exception is ArgumentException || exception is InvalidOperationException || exception is NotSupportedException ||
-                exception is MemberAccessException || exception is InvalidProgramException)
+            catch (Exception exception) when (IsCompileFailure(exception))
             {
                 LogFallback(member, exception);
-                ReflectedMember<T> reflected = new ReflectedMember<T>(member, convertRaw);
-                return reflected.Read;
-            }
-        }
-
-        private static VectorReader CompileVector(MemberInfo member)
-        {
-            Type type = TypeOf(member);
-            int count = ComponentCount(type);
-            try
-            {
-                ParameterExpression owner = Expression.Parameter(typeof(object), "owner");
-                ParameterExpression components = Expression.Parameter(typeof(double[]), "components");
-                ParameterExpression vector = Expression.Variable(type, "vector");
-                Expression read = Read(owner, member);
-                if (read == null)
-                {
-                    return null;
-                }
-
-                List<Expression> body = new List<Expression> { Expression.Assign(vector, read) };
-                for (int i = 0; i < count; i++)
-                {
-                    Expression component = Expression.PropertyOrField(vector, componentNames[i]);
-                    body.Add(Expression.Assign(Expression.ArrayAccess(components, Expression.Constant(i)), Expression.Convert(component, typeof(double))));
-                }
-
-                body.Add(Expression.Constant(true));
-                return Expression.Lambda<VectorReader>(Expression.Block(typeof(bool), new[] { vector }, body), owner, components).Compile();
-            }
-            catch (Exception exception) when (exception is ArgumentException || exception is InvalidOperationException || exception is NotSupportedException ||
-                exception is MemberAccessException || exception is InvalidProgramException)
-            {
-                LogFallback(member, exception);
-                ReflectedMember<object> reflected = new ReflectedMember<object>(member, raw => raw);
-                return (object instance, double[] components) =>
-                {
-                    reflected.Read(instance, out object boxed);
-                    for (int i = 0; i < count; i++)
-                    {
-                        object component = boxed.GetType().GetField(componentNames[i]) != null
-                            ? boxed.GetType().GetField(componentNames[i]).GetValue(boxed)
-                            : boxed.GetType().GetProperty(componentNames[i]).GetValue(boxed, null);
-                        components[i] = Convert.ToDouble(component, CultureInfo.InvariantCulture);
-                    }
-
-                    return true;
-                };
+                return new ReflectedMember(member).Read;
             }
         }
 
@@ -433,162 +401,113 @@ namespace PD.QuetzInspector.Editor.Resolvers
             return type.IsValueType ? Expression.Unbox(owner, type) : (Expression)Expression.Convert(owner, type);
         }
 
-        private static Type TypeOf(MemberInfo member)
-        {
-            switch (member)
-            {
-                case FieldInfo field:
-                    return field.FieldType;
-                case PropertyInfo property:
-                    return property.PropertyType;
-                default:
-                    return null;
-            }
-        }
-
         private static bool IsNumber(Type type)
         {
             return type == typeof(sbyte) || type == typeof(byte) || type == typeof(short) || type == typeof(ushort) || type == typeof(int) || type == typeof(uint) ||
                 type == typeof(long) || type == typeof(ulong) || type == typeof(float) || type == typeof(double);
         }
 
-        private static void LogFallback(MemberInfo member, Exception exception)
+        private static bool IsCompileFailure(Exception exception)
         {
-            FallbackCount++;
-            InvokeGuard.LogOnce("accessor-compile:" + ExpressionCompiler.DisplayName(member.DeclaringType) + "." + member.Name,
-                $"The reader of {ExpressionCompiler.DisplayName(member.DeclaringType)}.{member.Name} could not be compiled ({exception.GetType().Name}); " +
-                "it reads through reflection.");
+            return exception is ArgumentException || exception is InvalidOperationException || exception is NotSupportedException || exception is MemberAccessException ||
+                exception is InvalidProgramException;
         }
 
-        private sealed class ReflectedChain
+        private static void LogFallback(PathStep step, Exception exception)
         {
-            public readonly ExpressionReader<object> Read;
-            private readonly FieldInfo[] chain;
-
-            public ReflectedChain(FieldInfo[] chain)
+            if (step.IsElement)
             {
-                this.chain = chain;
+                LogFallback(ExpressionCompiler.DisplayName(step.CollectionType), "element", exception);
+                return;
+            }
+
+            LogFallback(step.Field, exception);
+        }
+
+        private static void LogFallback(MemberInfo member, Exception exception)
+        {
+            LogFallback(ExpressionCompiler.DisplayName(member.DeclaringType), member.Name, exception);
+        }
+
+        private static void LogFallback(string owner, string name, Exception exception)
+        {
+            FallbackCount++;
+            InvokeGuard.LogOnce("accessor-compile:" + owner + "." + name,
+                $"The reader of {owner}.{name} could not be compiled ({exception.GetType().Name}); it reads through reflection.");
+        }
+
+        /// <summary>A step sequence walked through reflection: FieldInfo.GetValue and the IList indexer.</summary>
+        private sealed class ReflectedPath
+        {
+            public readonly IndexedReader<object> Read;
+            private readonly PathStep[] steps;
+            private readonly bool checkLast;
+
+            public ReflectedPath(PathStep[] steps, bool checkLast)
+            {
+                this.steps = steps;
+                this.checkLast = checkLast;
                 Read = Walk;
             }
 
-            private bool Walk(object target, out object parent)
+            private bool Walk(object target, int[] indices, out object value)
             {
                 object current = target;
-                foreach (FieldInfo field in chain)
+                int element = 0;
+                for (int i = 0; i < steps.Length; i++)
                 {
-                    if (!field.IsStatic && !field.DeclaringType.IsInstanceOfType(current))
+                    PathStep step = steps[i];
+                    if (step.IsElement)
                     {
-                        parent = null;
-                        return false;
+                        int index = element < indices.Length ? indices[element] : -1;
+                        element++;
+                        if (!(current is IList list) || index < 0 || index >= list.Count)
+                        {
+                            value = null;
+                            return false;
+                        }
+
+                        current = list[index];
+                    }
+                    else
+                    {
+                        FieldInfo field = step.Field;
+                        if (!field.IsStatic && !field.DeclaringType.IsInstanceOfType(current))
+                        {
+                            value = null;
+                            return false;
+                        }
+
+                        current = field.GetValue(field.IsStatic ? null : current);
                     }
 
-                    current = field.GetValue(field.IsStatic ? null : current);
-                    if (current == null)
+                    if (current == null && (i < steps.Length - 1 || checkLast))
                     {
-                        parent = null;
+                        value = null;
                         return false;
                     }
                 }
 
-                parent = current;
+                value = current;
                 return true;
             }
         }
 
-        private sealed class ReflectedMember<T>
+        private sealed class ReflectedMember
         {
-            public readonly ExpressionReader<T> Read;
+            public readonly ExpressionReader<object> Read;
             private readonly MemberInfo member;
-            private readonly Func<object, T> convert;
 
-            public ReflectedMember(MemberInfo member, Func<object, T> convert)
+            public ReflectedMember(MemberInfo member)
             {
                 this.member = member;
-                this.convert = convert;
                 Read = Get;
             }
 
-            private bool Get(object owner, out T value)
+            private bool Get(object owner, out object value)
             {
-                object raw = member is FieldInfo field ? field.GetValue(field.IsStatic ? null : owner) : (member as PropertyInfo)?.GetValue(owner, null);
-                value = convert(raw);
+                value = member is FieldInfo field ? field.GetValue(field.IsStatic ? null : owner) : (member as PropertyInfo)?.GetValue(owner, null);
                 return true;
-            }
-        }
-
-        /// <summary>A parent chain and the member read at its end.</summary>
-        private readonly struct TargetKey : IEquatable<TargetKey>
-        {
-            private readonly ChainKey chain;
-            private readonly MemberInfo member;
-            private readonly bool hasChain;
-
-            public TargetKey(FieldInfo[] chain, MemberInfo member)
-            {
-                hasChain = chain != null;
-                this.chain = new ChainKey(chain ?? Array.Empty<FieldInfo>());
-                this.member = member;
-            }
-
-            public bool Equals(TargetKey other)
-            {
-                return hasChain == other.hasChain && member == other.member && chain.Equals(other.chain);
-            }
-
-            public override bool Equals(object obj)
-            {
-                return obj is TargetKey other && Equals(other);
-            }
-
-            public override int GetHashCode()
-            {
-                return unchecked(chain.GetHashCode() * 31 + (member != null ? member.GetHashCode() : 0));
-            }
-        }
-
-        private readonly struct ChainKey : IEquatable<ChainKey>
-        {
-            private readonly FieldInfo[] chain;
-            private readonly int hash;
-
-            public ChainKey(FieldInfo[] chain)
-            {
-                this.chain = chain;
-                int value = 17;
-                foreach (FieldInfo field in chain)
-                {
-                    value = unchecked(value * 31 + field.GetHashCode());
-                }
-
-                hash = value;
-            }
-
-            public bool Equals(ChainKey other)
-            {
-                if (other.chain.Length != chain.Length)
-                {
-                    return false;
-                }
-
-                for (int i = 0; i < chain.Length; i++)
-                {
-                    if (chain[i] != other.chain[i])
-                    {
-                        return false;
-                    }
-                }
-
-                return true;
-            }
-
-            public override bool Equals(object obj)
-            {
-                return obj is ChainKey other && Equals(other);
-            }
-
-            public override int GetHashCode()
-            {
-                return hash;
             }
         }
     }

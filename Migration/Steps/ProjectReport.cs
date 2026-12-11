@@ -63,7 +63,7 @@ namespace PD.QuetzInspector.Migration.Steps
                 new[] { "Code transfer", state.code.phase, $"{StepMarkdown.Plural(state.code.files.Count, "file")} rewritten" },
                 new[] { "Remove Odin", state.removal.phase, $"{string.Join(", ", state.removal.removedRoots)}; {string.Join(", ", state.removal.removedDefines)}" },
                 new[] { "Reference audit", state.verify.auditEqual ? "equal" : "differs", state.verify.auditSummary },
-                new[] { "Golden master", state.verify.goldenMasterStatus, "Quetz against Odin, entries without lists, managed references or inline editors" },
+                new[] { "Golden master", state.verify.goldenMasterStatus, "Quetz against Odin, " + VerifyStep.GoldenMasterScope(state.verify.goldenMasterPhase) },
                 new[] { "Inspect All", state.verify.inspectAllStatus, "every activated object drawn; nothing dirtied, no console error" },
                 new[] { "git status", state.verify.unexpectedChanges.Count == 0 ? "expected classes only" : "unexpected changes", StepMarkdown.Plural(state.verify.unexpectedChanges.Count, "unexpected change") },
                 new[] { "Trace cleanup", state.cleanup.phase, $"{StepMarkdown.Plural(state.cleanup.deleted.Count, "file")} deleted, {StepMarkdown.Plural(state.cleanup.edited.Count, "file")} edited" }

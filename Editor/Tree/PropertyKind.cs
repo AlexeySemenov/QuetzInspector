@@ -32,8 +32,14 @@ namespace PD.QuetzInspector.Editor.Tree
         /// <summary>No Unity drawer and no Quetz control (Hash128, Bounds, BoundsInt, RectInt, char, ...): Unity's own field.</summary>
         UnityDefault,
 
-        /// <summary>A list, array, managed reference or InlineEditor member: Unity's property field until Phase 4 (Decisions.md, D12).</summary>
-        Interim,
+        /// <summary>An array or List&lt;T&gt;: its elements are child nodes once it is open; a table is a list whose settings say IsTable.</summary>
+        List,
+
+        /// <summary>A [SerializeReference] field or element: its children are the members of the runtime type of target 0's value.</summary>
+        ManagedReference,
+
+        /// <summary>A Unity object reference with [InlineEditor] on the member or its type: draws its own nested tree, never children.</summary>
+        InlineEditor,
 
         /// <summary>A [ShowInInspector] field or property Unity does not serialize.</summary>
         Reflected,

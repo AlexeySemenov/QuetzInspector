@@ -35,7 +35,7 @@ namespace PD.QuetzInspector.Editor.State.Messages
         /// <summary>How many targets a validator has to check: one when the node is not mixed and only the value decides.</summary>
         protected static int TargetsToCheck(QuetzProperty node, TargetValues values, bool valueOnly)
         {
-            return valueOnly && !node.State.IsMixed ? Math.Min(1, values.TargetCount) : values.TargetCount;
+            return valueOnly && !node.State.ValuesDiffer ? Math.Min(1, values.TargetCount) : values.TargetCount;
         }
     }
 

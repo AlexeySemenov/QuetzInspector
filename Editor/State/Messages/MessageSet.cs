@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PD.QuetzInspector.Editor.Drawing;
 using PD.QuetzInspector.Editor.Tree;
 using PD.QuetzInspector.Editor.Values;
 using UnityEngine;
@@ -8,11 +9,11 @@ using Object = UnityEngine.Object;
 namespace PD.QuetzInspector.Editor.State.Messages
 {
     /// <summary>
-    /// The message sources of one node, built once from its attributes, each only where its rule applies (Decisions.md Q05): InfoBox and
-    /// ValidateInput on any node (lists and other interim nodes included, being [DontApplyToListElements]), Required on references,
-    /// MinValue/MaxValue on numbers and vectors, AssetsOnly on Unity objects, MinMaxSlider on Vector2/Vector2Int; the element rules of an
-    /// interim node wait for Phase 4. <see cref="Collect"/> refills the node's buffer on every Layout: faults first, then the InfoBoxes, then
-    /// the validators, each tier in declaration order.
+    /// The message sources of one node, built once from its attributes, each only where its rule applies (Decisions.md Q05, K19): InfoBox and
+    /// ValidateInput on any node but an element (being [DontApplyToListElements], they stay on a list, a managed reference or an inline
+    /// editor), Required on references (a list only when it is null), MinValue/MaxValue on numbers and vectors, AssetsOnly on Unity objects,
+    /// MinMaxSlider on Vector2/Vector2Int, the element rules on elements and inside managed references through their element entries (K33).
+    /// <see cref="Collect"/> refills the node's buffer on every Layout: faults first, then the InfoBoxes, then the validators, each tier in declaration order.
     /// </summary>
     internal sealed class MessageSet
     {
@@ -41,11 +42,11 @@ namespace PD.QuetzInspector.Editor.State.Messages
                 Add(ref found, new SlotFaultSource());
             }
 
-            bool interim = node.Kind == PropertyKind.Interim;
             bool method = node.Kind == PropertyKind.Method;
             Type valueType = node.ValueType;
             Type owner = member.Member?.DeclaringType;
-            string niceName = member.NiceName ?? node.Name;
+            // An element's texts name it as Odin does: "<List> [i]".
+            string niceName = node.ElementOf != null ? (member.NiceName ?? node.ElementOf.Name) + " " + node.Name : member.NiceName ?? node.Name;
             bool boundsAdded = false;
             Attribute[] attributes = member.Attributes;
             for (int i = 0; i < attributes.Length; i++)
@@ -58,7 +59,7 @@ namespace PD.QuetzInspector.Editor.State.Messages
                     case ValidateInputAttribute validateInput when !method:
                         Add(ref found, new ValidateInputSource(validateInput, i, owner, member.Name, niceName));
                         break;
-                    case RequiredAttribute _ when !interim && !method && RequiredSource.Applies(valueType):
+                    case RequiredAttribute _ when !method && RequiredSource.Applies(valueType):
                         Add(ref found, new RequiredSource(i, valueType, niceName));
                         break;
                     case MinValueAttribute _ when !boundsAdded && node.Clamp != null:
@@ -66,10 +67,10 @@ namespace PD.QuetzInspector.Editor.State.Messages
                         boundsAdded = true;
                         Add(ref found, new BoundsSource(node.Clamp, valueType));
                         break;
-                    case AssetsOnlyAttribute _ when !interim && !method && valueType != null && typeof(Object).IsAssignableFrom(valueType):
+                    case AssetsOnlyAttribute _ when !method && valueType != null && typeof(Object).IsAssignableFrom(valueType):
                         Add(ref found, new AssetsOnlySource(i));
                         break;
-                    case MinMaxSliderAttribute slider when !interim && (valueType == typeof(Vector2) || valueType == typeof(Vector2Int)):
+                    case MinMaxSliderAttribute slider when (valueType == typeof(Vector2) || valueType == typeof(Vector2Int)):
                         Add(ref found, new MinMaxRangeSource(slider, i));
                         break;
                 }

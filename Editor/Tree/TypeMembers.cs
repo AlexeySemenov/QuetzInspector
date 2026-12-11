@@ -89,6 +89,14 @@ namespace PD.QuetzInspector.Editor.Tree
             return attributes.ToArray();
         }
 
+        /// <summary>A type's class-level attributes (inherit: true), as a member of that type gets them after its own.</summary>
+        public static Attribute[] TypeAttributes(Type type)
+        {
+            List<Attribute> attributes = new List<Attribute>();
+            AddAttributes(attributes, type, true);
+            return attributes.ToArray();
+        }
+
         private static void AddAttributes(List<Attribute> output, MemberInfo member, bool inherit)
         {
             object[] found;

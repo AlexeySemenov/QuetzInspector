@@ -127,7 +127,7 @@ namespace PD.QuetzInspector.Editor.Drawing
 
         /// <summary>
         /// The label column's share of a row: labelWidth + 2 rounded half to even, 165 at 450 px on 6000.3 (labelWidth 163) and 164 on 2022.3
-        /// (162.5). The value column is <see cref="ValueX"/> wide by the row's width minus this.
+        /// (162.5). The value column starts at <see cref="ValueX"/> and is <see cref="ValueWidth"/> wide.
         /// </summary>
         public static float ValueOffset => Mathf.Round(EditorGUIUtility.labelWidth + 2f);
 
@@ -139,6 +139,17 @@ namespace PD.QuetzInspector.Editor.Drawing
         public static float ValueX(Rect row)
         {
             return Mathf.Round(row.x + EditorGUIUtility.labelWidth + 2f);
+        }
+
+        /// <summary>
+        /// The value column's width in a row: the row's width less labelWidth + 2, rounded half to even. With a whole labelWidth (6000.3) that
+        /// is the width less <see cref="ValueOffset"/>; on 2022.3, where the label width ends in .5, Odin rounds the difference, not the offset:
+        /// a 377 px list row with a 139.5 px label share keeps 238 (a game project's list rows and vector rows, the fixtures' InlineProperty
+        /// elements and references, Decisions.md L6, L22, L24).
+        /// </summary>
+        public static float ValueWidth(Rect row)
+        {
+            return Mathf.Round(row.width - EditorGUIUtility.labelWidth - 2f);
         }
 
         /// <summary>
@@ -154,7 +165,7 @@ namespace PD.QuetzInspector.Editor.Drawing
         public static void SplitComponents(Rect row, int count, Rect[] output, bool labelled)
         {
             float fieldX = labelled ? ValueX(row) : row.x;
-            float fieldWidth = labelled ? row.width - ValueOffset : row.width;
+            float fieldWidth = labelled ? ValueWidth(row) : row.width;
             float component = (fieldWidth - ComponentGap * (count - 1)) / count;
             for (int i = 0; i < count; i++)
             {

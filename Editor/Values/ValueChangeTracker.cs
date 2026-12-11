@@ -15,9 +15,11 @@ namespace PD.QuetzInspector.Editor.Values
     /// OnValueChanged for one tree (Decisions.md, Q15 and K9). A terminal marks a node whose value it changed; when the tree applies its pending
     /// writes, every marked node queues its own handlers and every ancestor's IncludeChildren handlers, one action per handler per event,
     /// which runs after the apply in the same event (A5) and calls the handler once per target on its live parent, in target order, with
-    /// the write order of K8 around it. A change below a node Unity draws whole (an interim list edited through one of its elements)
-    /// counts as a child change: only IncludeChildren handlers run. After an undo or redo, a handler with InvokeOnUndoRedo runs only when
-    /// its own member's value changed (A3).
+    /// the write order of K8 around it. A change below a node Unity draws whole (a list edited through one of its elements) counts as a
+    /// child change: only IncludeChildren handlers run. A structural change of a list or managed reference (add, insert, remove, clear, set
+    /// size, drop, custom add or remove, Change Type, or one made outside Quetz, K26) is the node's own change; a move stays a child change.
+    /// A nested tree (an inline editor) also reports each flushed change to its host tree as a child change of the host node (Q15). After an
+    /// undo or redo, a handler with InvokeOnUndoRedo runs only when its own member's value changed (A3).
     /// </summary>
     internal sealed class ValueChangeTracker
     {
@@ -48,6 +50,15 @@ namespace PD.QuetzInspector.Editor.Values
         public static void MarkChildChanged(QuetzProperty node)
         {
             node?.Tree.Changes.Add(node, true);
+        }
+
+        /// <summary>
+        /// A list's or managed reference's structure changed (Decisions.md, K9, K26): the node's own handlers and every ancestor's IncludeChildren
+        /// handlers run. A move is not structural: mark it with <see cref="MarkChildChanged"/>.
+        /// </summary>
+        public static void MarkStructural(QuetzProperty node)
+        {
+            node?.Tree.Changes.Add(node, false);
         }
 
         /// <summary>
@@ -102,6 +113,13 @@ namespace PD.QuetzInspector.Editor.Values
             foreach (Mark mark in pending)
             {
                 ScheduleFor(mark.Node, mark.ChildOnly);
+            }
+
+            InlineHost host = tree.Host;
+            if (host != null && !host.HostTree.IsDisposed)
+            {
+                // Q15: an edit inside an inline editor is a child change of the host node; the host tree runs the handlers.
+                host.HostTree.Changes.Add(host.Node, true);
             }
         }
 

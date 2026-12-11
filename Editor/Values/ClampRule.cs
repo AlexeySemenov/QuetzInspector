@@ -173,9 +173,12 @@ namespace PD.QuetzInspector.Editor.Values
 
         private static bool Applies(QuetzProperty node)
         {
+            // A list element and a managed reference's member clamp like any other number (Decisions.md, K19, K33); a collection node never does.
             switch (node.Kind)
             {
-                case PropertyKind.Interim:
+                case PropertyKind.List:
+                case PropertyKind.ManagedReference:
+                case PropertyKind.InlineEditor:
                 case PropertyKind.Method:
                 case PropertyKind.Group:
                 case PropertyKind.Composite:

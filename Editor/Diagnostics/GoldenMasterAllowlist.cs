@@ -29,7 +29,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
     /// </summary>
     internal sealed class GoldenMasterAllowlist
     {
-        private static readonly Regex ReasonPattern = new Regex("^(A[1-6]|D([1-9]|1[0-6])|Q[0-9]{2}|P3|P4|P6|QUETZ|FIX)$", RegexOptions.CultureInvariant);
+        private static readonly Regex ReasonPattern = new Regex("^(A[1-6]|D([1-9]|1[0-9]|2[0-5])|Q[0-9]{2}|P3|P4|P6|QUETZ|FIX)$", RegexOptions.CultureInvariant);
 
         private int phase = GoldenMasterDiffOptions.DefaultPhase;
 
@@ -38,7 +38,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
         /// <summary>
         /// An empty allowlist for a null or empty path; otherwise the parsed file, with every bad line in <see cref="Errors"/>. From phase 3 on
-        /// a P3 row is an error: nothing is left for a later phase to draw.
+        /// a P3 row is an error, and from phase 4 on a P4 row: nothing is left for a later phase to draw.
         /// </summary>
         public static GoldenMasterAllowlist Load(string path, int phase)
         {
@@ -182,6 +182,12 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             if (reason == "P3" && phase >= 3)
             {
                 Errors.Add($"line {lineText}: no P3 rows from Phase 3 on");
+                return;
+            }
+
+            if (reason == "P4" && phase >= 4)
+            {
+                Errors.Add($"line {lineText}: no P4 rows from Phase 4 on");
                 return;
             }
 

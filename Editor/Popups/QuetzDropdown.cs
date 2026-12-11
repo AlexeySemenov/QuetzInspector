@@ -15,6 +15,7 @@ namespace PD.QuetzInspector.Editor.Popups
         private readonly string title;
         private readonly IReadOnlyList<string> names;
         private readonly Action<int> onSelected;
+        private readonly List<AdvancedDropdownItem> leaves = new List<AdvancedDropdownItem>();
 
         private QuetzDropdown(string title, IReadOnlyList<string> names, Action<int> onSelected) : base(new AdvancedDropdownState())
         {
@@ -38,8 +39,9 @@ namespace PD.QuetzInspector.Editor.Popups
 
         protected override AdvancedDropdownItem BuildRoot()
         {
-            AdvancedDropdownItem root = new AdvancedDropdownItem(title) { id = -1 };
+            AdvancedDropdownItem root = new AdvancedDropdownItem(title);
             Dictionary<string, AdvancedDropdownItem> folders = new Dictionary<string, AdvancedDropdownItem>();
+            leaves.Clear();
             for (int i = 0; i < names.Count; i++)
             {
                 string name = names[i] ?? string.Empty;
@@ -51,7 +53,7 @@ namespace PD.QuetzInspector.Editor.Popups
                     folderPath = folderPath.Length == 0 ? segments[s] : folderPath + "/" + segments[s];
                     if (!folders.TryGetValue(folderPath, out AdvancedDropdownItem folder))
                     {
-                        folder = new AdvancedDropdownItem(segments[s]) { id = -1 };
+                        folder = new AdvancedDropdownItem(segments[s]);
                         parent.AddChild(folder);
                         folders.Add(folderPath, folder);
                     }
@@ -59,7 +61,9 @@ namespace PD.QuetzInspector.Editor.Popups
                     parent = folder;
                 }
 
-                parent.AddChild(new AdvancedDropdownItem(segments[segments.Length - 1]) { id = i });
+                AdvancedDropdownItem leaf = new AdvancedDropdownItem(segments[segments.Length - 1]);
+                parent.AddChild(leaf);
+                leaves.Add(leaf);
             }
 
             return root;
@@ -67,14 +71,15 @@ namespace PD.QuetzInspector.Editor.Popups
 
         protected override void ItemSelected(AdvancedDropdownItem item)
         {
-            if (item.id < 0 || item.id >= names.Count)
+            int index = IndexOf(item);
+            if (index < 0)
             {
                 return;
             }
 
             try
             {
-                onSelected(item.id);
+                onSelected(index);
             }
             catch (Exception exception)
             {
@@ -83,6 +88,27 @@ namespace PD.QuetzInspector.Editor.Popups
             }
 
             InternalEditorUtility.RepaintAllViews();
+        }
+
+        // The item's position among the leaves BuildRoot made. Unity 6000.3 keeps its own ids on the items (a value set through id does not
+        // hold), so the item is found by reference, then by a leaf name no other leaf has; a folder or an unknown item is -1.
+        private int IndexOf(AdvancedDropdownItem item)
+        {
+            int byName = -1;
+            for (int i = 0; i < leaves.Count; i++)
+            {
+                if (ReferenceEquals(leaves[i], item))
+                {
+                    return i;
+                }
+
+                if (item != null && leaves[i].name == item.name)
+                {
+                    byName = byName == -1 ? i : -2;
+                }
+            }
+
+            return byName >= 0 ? byName : -1;
         }
     }
 }

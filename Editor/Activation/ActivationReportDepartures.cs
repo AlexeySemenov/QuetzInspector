@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
+using PD.QuetzInspector.Editor.Resolvers;
 using PD.QuetzInspector.Editor.Unity;
 using UnityEditor;
 using UnityEngine;
@@ -20,11 +21,14 @@ namespace PD.QuetzInspector.Editor.Activation
         /// <summary>The declared type; null for a method.</summary>
         public Type ValueType;
 
+        /// <summary>The type that declares the member, where its list functions are looked up.</summary>
+        public Type DeclaringType;
+
         public bool IsCollection;
         public bool IsManagedReference;
 
-        /// <summary>The member belongs to an element of a list or an array.</summary>
-        public bool InsideCollection;
+        /// <summary>The member belongs to a MonoBehaviour, which a prefab instance or variant can hold.</summary>
+        public bool OnComponent;
     }
 
     /// <summary>
@@ -38,17 +42,11 @@ namespace PD.QuetzInspector.Editor.Activation
             typeof(AssetsOnlyAttribute), typeof(MinMaxSliderAttribute)
         };
 
-        // Attributes on a list field that Odin keeps on the list itself although they carry no [DontApplyToListElements].
-        private static readonly Type[] listOnlyAttributes =
-        {
-            typeof(ShowInInspectorAttribute), typeof(PropertyOrderAttribute), typeof(ReadOnlyAttribute), typeof(ListDrawerSettingsAttribute),
-            typeof(TableListAttribute), typeof(SearchableAttribute), typeof(InlineEditorAttribute), typeof(DoNotDrawAsReferenceAttribute)
-        };
-
         // Mirrors the departure tables of Documentation~/Decisions.md, section "Departures from Odin"; keep the two in step. Each rule
         // names the attribute whose drawing departs from Odin and, where the document narrows it, the condition. Departures that no
-        // attribute selects are not listed per member: A2 and A4 (every object field), D3 (every list), D6 (types with only a UI
-        // Toolkit drawer), D7 (context menus) and D11 (every LayerMask). A6 and the D12 cases for list elements are decided in Collect.
+        // attribute selects are not listed per member: A2 and A4 (every object field), D3 and D19 (every list), D6 (types with only a UI
+        // Toolkit drawer), D7 and D20's vector presets (context menus), D11 (every LayerMask), D17 (an empty array whose instance another
+        // member shares: a value) and D21 (a row whose content is wider than the inspector: a layout). A6 is decided in Collect.
         private static readonly Rule[] rules =
         {
             new Rule(typeof(ShowIfAttribute), "ShowIf", (attribute, facts) => ((ShowIfAttribute)attribute).Animate, "A1"),
@@ -68,19 +66,25 @@ namespace PD.QuetzInspector.Editor.Activation
             new Rule(typeof(InlineEditorAttribute), "InlineEditor, CompletelyHidden list",
                 (attribute, facts) => facts.IsCollection && ((InlineEditorAttribute)attribute).ObjectFieldMode == InlineEditorObjectFieldModes.CompletelyHidden,
                 "D8"),
-            new Rule(typeof(ListDrawerSettingsAttribute), "CustomAddFunction",
-                (attribute, facts) => !string.IsNullOrEmpty(((ListDrawerSettingsAttribute)attribute).CustomAddFunction), "D9"),
+            new Rule(typeof(ListDrawerSettingsAttribute), "CustomAddFunction returning the element",
+                (attribute, facts) => AddFunctionReturns((ListDrawerSettingsAttribute)attribute, facts) == true, "D9"),
             new Rule(typeof(EnumToggleButtonsAttribute), "EnumToggleButtons", null, "D10"),
-            new Rule(typeof(ListDrawerSettingsAttribute), "ListDrawerSettings", null, "D12"),
-            new Rule(typeof(TableListAttribute), "TableList", null, "D12"),
-            new Rule(typeof(SearchableAttribute), "Searchable on a list", (attribute, facts) => facts.IsCollection, "D12"),
-            new Rule(typeof(InlineEditorAttribute), "InlineEditor", null, "D12"),
-            new Rule(typeof(SerializeReference), "SerializeReference", null, "D12"),
             new Rule(typeof(HeaderAttribute), "Header over [Min] or a curve",
                 (attribute, facts) => HasOwn(facts, typeof(MinAttribute)) || facts.ValueType == typeof(AnimationCurve), "D13"),
             new Rule(typeof(HorizontalGroupAttribute), "HorizontalGroup margins", (attribute, facts) => HasMargins((HorizontalGroupAttribute)attribute), "D14"),
             new Rule(typeof(MinMaxSliderAttribute), "MinMaxSlider", null, "D15"),
-            new Rule(typeof(InlinePropertyAttribute), "InlineProperty over columns", (attribute, facts) => HasColumns(facts), "D16")
+            new Rule(typeof(InlinePropertyAttribute), "InlineProperty over columns", (attribute, facts) => HasColumns(facts), "D16"),
+            new Rule(typeof(SerializeReference), "SerializeReference", (attribute, facts) => HoldsManagedReference(facts), "D18"),
+            new Rule(typeof(SerializeReference), "SerializeReference on a list",
+                (attribute, facts) => facts.IsCollection && HoldsManagedReference(facts), "D20"),
+            new Rule(typeof(ListDrawerSettingsAttribute), "void CustomAddFunction",
+                (attribute, facts) => AddFunctionReturns((ListDrawerSettingsAttribute)attribute, facts) == false, "D22", "D23"),
+            new Rule(typeof(ListDrawerSettingsAttribute), "CustomRemoveElementFunction",
+                (attribute, facts) => !string.IsNullOrEmpty(((ListDrawerSettingsAttribute)attribute).CustomRemoveElementFunction), "D22", "D23"),
+            new Rule(typeof(TableListAttribute), "TableList of elements without members",
+                (attribute, facts) => HasMemberlessElements(facts), "D24"),
+            new Rule(typeof(SerializeReference), "SerializeReference on a MonoBehaviour",
+                (attribute, facts) => facts.OnComponent && HoldsManagedReference(facts), "D25")
         };
 
         // The "Quetz" column of the same tables, shortened; the order is the document's.
@@ -97,11 +101,16 @@ namespace PD.QuetzInspector.Editor.Activation
             "D8", "A null element in a CompletelyHidden inline-editor list gets a visible object-field row.",
             "D9", "A returning CustomAddFunction runs once on each selected object's own instance.",
             "D10", "With several objects selected, EnumToggleButtons show Unity's mixed state.",
-            "D12", "For now, lists, arrays, managed references and InlineEditor members are drawn by Unity's property field; attributes on their elements do not apply yet.",
             "D13", "A Header above a [Min] field or an AnimationCurve is drawn once.",
             "D14", "HorizontalGroup's MarginLeft and MarginRight are ignored.",
             "D15", "MinMaxSlider is Unity's slider: dragging the bar between the thumbs moves both.",
-            "D16", "An InlineProperty over a HorizontalGroup of several columns stays inside the inspector."
+            "D16", "An InlineProperty over a HorizontalGroup of several columns stays inside the inspector.",
+            "D18", "A managed reference whose type is missing is shown as Missing, with a warning box naming the type; nothing is written and the type picker stays.",
+            "D20", "Not carried over: Change Type on the header of a list of managed references, and the vector presets in a row's menu.",
+            "D22", "Quetz records no undo step of its own around a void CustomAddFunction or a CustomRemoveElementFunction; the project's function owns the change.",
+            "D23", "A list with a void CustomAddFunction or a CustomRemoveElementFunction refuses drops, Clear Collection runs the remove function for each element, and its rows offer no Unity array-element menu items.",
+            "D24", "A TableList row of an element without members (an object, a string, a number) shows the element's value.",
+            "D25", "Inside a managed reference of a prefab instance or variant, overridden members keep Unity's bold label, blue bar and Revert."
         };
 
         private const BindingFlags DeclaredMembers = BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public |
@@ -133,23 +142,9 @@ namespace PD.QuetzInspector.Editor.Activation
             {
                 hits.Add(new ActivationDepartureHit("A6", "messages beside a Unity decorator and attribute drawer"));
             }
-
-            if (facts.InsideCollection)
-            {
-                hits.Add(new ActivationDepartureHit("D12", "inside a list element"));
-            }
-
-            if (facts.IsCollection)
-            {
-                string elementAttributes = ElementAttributes(facts.Own);
-                if (elementAttributes != null)
-                {
-                    hits.Add(new ActivationDepartureHit("D12", elementAttributes + " on the elements"));
-                }
-            }
         }
 
-        /// <summary>"D1, D5" and "D1, D5: MinValue; D12: inside a list element", in the order of the document.</summary>
+        /// <summary>"D1, D5" and "D1, D5: MinValue; D18: SerializeReference", in the order of the document.</summary>
         public static void Summarize(List<ActivationDepartureHit> hits, out string ids, out string text)
         {
             StringBuilder idText = new StringBuilder();
@@ -306,38 +301,28 @@ namespace PD.QuetzInspector.Editor.Activation
             return decorator && drawer;
         }
 
-        /// <summary>The package attributes on a list field that Odin passes on to its elements, or null.</summary>
-        private static string ElementAttributes(Attribute[] attributes)
+        /// <summary>
+        /// Whether the list's CustomAddFunction returns the element (D9) or adds it itself (void, Decisions.md K28); null when the setting is
+        /// empty or names no method on the declaring type. The lookup is the one the list drawer makes.
+        /// </summary>
+        private static bool? AddFunctionReturns(ListDrawerSettingsAttribute settings, ActivationMemberFacts facts)
         {
-            Assembly runtime = typeof(ShowIfAttribute).Assembly;
-            List<string> names = null;
-            foreach (Attribute attribute in attributes)
-            {
-                Type type = attribute.GetType();
-                if (type.Assembly != runtime || attribute is PropertyGroupAttribute || type.IsDefined(typeof(DontApplyToListElementsAttribute), true) ||
-                    IsListOnly(type))
-                {
-                    continue;
-                }
-
-                names = names ?? new List<string>();
-                names.Add(InspectorFeatureScanner.ShortAttributeName(type));
-            }
-
-            return names == null ? null : string.Join(", ", names);
+            MethodInfo[] found = MemberResolver.FindMethods(facts.DeclaringType, settings.CustomAddFunction);
+            return found.Length == 0 ? (bool?)null : found[0].ReturnType != typeof(void);
         }
 
-        private static bool IsListOnly(Type attributeType)
+        /// <summary>Whether the member holds a managed reference: [SerializeReference] on a class or interface that is not a Unity object.</summary>
+        private static bool HoldsManagedReference(ActivationMemberFacts facts)
         {
-            foreach (Type type in listOnlyAttributes)
-            {
-                if (type.IsAssignableFrom(attributeType))
-                {
-                    return true;
-                }
-            }
+            Type type = facts.ValueType == null ? null : InspectorFeatureScanner.GetCollectionElementType(facts.ValueType) ?? facts.ValueType;
+            return type != null && !type.IsValueType && type != typeof(string) && !typeof(UnityEngine.Object).IsAssignableFrom(type);
+        }
 
-            return false;
+        /// <summary>Whether a table's elements have no members to make columns of: Unity objects, strings, numbers and enums.</summary>
+        private static bool HasMemberlessElements(ActivationMemberFacts facts)
+        {
+            Type element = facts.ValueType == null ? null : InspectorFeatureScanner.GetCollectionElementType(facts.ValueType);
+            return element != null && (typeof(UnityEngine.Object).IsAssignableFrom(element) || element == typeof(string) || element.IsPrimitive || element.IsEnum);
         }
 
         /// <summary>Whether the member's value type lays out a HorizontalGroup of two or more members.</summary>

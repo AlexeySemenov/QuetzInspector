@@ -1,6 +1,7 @@
 using System;
 using PD.QuetzInspector.Editor.Diagnostics;
 using PD.QuetzInspector.Editor.Resolvers;
+using PD.QuetzInspector.Editor.State;
 using PD.QuetzInspector.Editor.Unity;
 using UnityEditor;
 using UnityEngine;
@@ -30,12 +31,12 @@ namespace PD.QuetzInspector.Editor.Tree
                 return;
             }
 
-            switch (property.propertyType)
+            if (property.propertyType == SerializedPropertyType.ManagedReference)
             {
-                case SerializedPropertyType.ManagedReference:
-                    node.Kind = PropertyKind.Interim;
-                    node.RecordKind = GoldenMasterKinds.ManagedReference;
-                    return;
+                node.Kind = PropertyKind.ManagedReference;
+                node.RecordKind = GoldenMasterKinds.ManagedReference;
+                node.Managed = new ManagedInfo();
+                return;
             }
 
             if (property.isFixedBuffer)
@@ -46,15 +47,16 @@ namespace PD.QuetzInspector.Editor.Tree
 
             if (property.isArray && property.propertyType != SerializedPropertyType.String)
             {
-                node.Kind = PropertyKind.Interim;
-                node.RecordKind = GoldenMasterKinds.List;
+                ClassifyCollection(node, property);
                 return;
             }
 
+            // An InlineEditor on the member, or on its type's class (TypeMembers.CollectAttributes adds the type's attributes to the member's).
             if (property.propertyType == SerializedPropertyType.ObjectReference && member != null && member.HasAttribute<InlineEditorAttribute>())
             {
-                node.Kind = PropertyKind.Interim;
+                node.Kind = PropertyKind.InlineEditor;
                 node.RecordKind = GoldenMasterKinds.InlineEditor;
+                node.Inline = new InlineInfo(member.GetAttribute<InlineEditorAttribute>());
                 return;
             }
 
@@ -100,6 +102,25 @@ namespace PD.QuetzInspector.Editor.Tree
             }
 
             ClassifyByType(node, property);
+        }
+
+        /// <summary>
+        /// An array or List&lt;T&gt;: a list node, unless a Unity attribute drawer applies to the whole collection (6000.3's applyToCollection), which
+        /// draws it as Unity draws it.
+        /// </summary>
+        private static void ClassifyCollection(QuetzProperty node, SerializedProperty property)
+        {
+            node.RecordKind = GoldenMasterKinds.List;
+            node.UnityDrawer = UnityInternals.GetDrawerInfo(property);
+            if (node.UnityDrawer.HasDrawer && node.UnityDrawer.HasImgui)
+            {
+                node.Kind = PropertyKind.UnityDrawn;
+                return;
+            }
+
+            node.Kind = PropertyKind.List;
+            Type elementType = node.ValueType != null ? Activation.InspectorFeatureScanner.GetCollectionElementType(node.ValueType) : null;
+            node.List = new ListInfo(ListSettings.For(node.Member), elementType, property.FindPropertyRelative("Array.size"));
         }
 
         /// <summary>ValueDropdown draws the member (Decisions.md Q17): a serialized leaf or a [ShowInInspector] member, with a getter named.</summary>

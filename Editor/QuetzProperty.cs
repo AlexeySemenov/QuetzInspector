@@ -49,12 +49,12 @@ namespace PD.QuetzInspector.Editor
         /// <summary>The path of the nearest member: a group node's owner path, the node's own path otherwise.</summary>
         internal string MemberPath;
 
-        /// <summary>The fields from the root object to this node's live parent; built on first use (PropertyPathWalker).</summary>
-        internal FieldInfo[] ParentChain;
+        /// <summary>The steps from the root object to this node's live parent; built on first use (PropertyPathWalker).</summary>
+        internal NodePath ParentPath;
 
-        internal bool ParentChainResolved;
+        internal bool ParentPathResolved;
 
-        /// <summary>The compiled read of <see cref="ParentChain"/> (CompiledAccessors); built on first use, null when the chain is.</summary>
+        /// <summary>The compiled read of <see cref="ParentPath"/> with its indices bound (CompiledAccessors); built on first use, null when the path is.</summary>
         internal ExpressionReader<object> ParentReader;
 
         internal bool ParentReaderResolved;
@@ -88,6 +88,21 @@ namespace PD.QuetzInspector.Editor
 
         /// <summary>Why the last read of the ValueDropdown items failed, or null: a resolver fault, tier 0 of the node's messages.</summary>
         internal string DropdownFault;
+
+        /// <summary>An element node's index in its list; -1 for any other node.</summary>
+        internal int ElementIndex = -1;
+
+        /// <summary>The list an element node belongs to (also its Parent); null for any other node.</summary>
+        internal QuetzProperty ElementOf;
+
+        /// <summary>A list node's settings and the size it was built with; null for any other kind.</summary>
+        internal ListInfo List;
+
+        /// <summary>A managed-reference node's runtime type and the reference it was built with; null for any other kind.</summary>
+        internal ManagedInfo Managed;
+
+        /// <summary>An inline-editor node's attribute and nested-tree state; null for any other kind.</summary>
+        internal InlineInfo Inline;
 
         internal QuetzProperty(QuetzPropertyTree tree, QuetzProperty parent, string name, string path, int index, Attribute[] attributes, SerializedProperty serializedProperty)
         {
@@ -195,6 +210,19 @@ namespace PD.QuetzInspector.Editor
         internal void ResetChildren()
         {
             children = null;
+        }
+
+        /// <summary>
+        /// The node's structure changed (a list's size, a managed reference): its children are dropped and rebuilt on their next access, and a
+        /// list or managed reference takes its new shape as its baseline on the next Layout without counting it as an outside change
+        /// (ShapeCheck).
+        /// </summary>
+        internal void InvalidateChildren()
+        {
+            children = null;
+            List?.ClearBaseline();
+            Managed?.ClearBaseline();
+            Tree.BumpStructureVersion();
         }
     }
 }

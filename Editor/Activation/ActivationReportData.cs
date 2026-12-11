@@ -78,7 +78,7 @@ namespace PD.QuetzInspector.Editor.Activation
         /// <summary>"D1, D5": the departure ids in the order of Decisions.md.</summary>
         public string DepartureIds;
 
-        /// <summary>"D1, D5: MinValue; D12: inside a list element".</summary>
+        /// <summary>"D1, D5: MinValue; D18: SerializeReference".</summary>
         public string DepartureText;
 
         public string SearchText;

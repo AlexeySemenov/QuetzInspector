@@ -191,7 +191,10 @@ namespace PD.QuetzInspector.Editor.Drawing.Lanes
 
             List<Item> collected = null;
             List<Item> titles = null;
-            List<DecoratorDrawer> unityDecorators = unityDrawsDecorators ? null : node.UnityDrawer.Decorators;
+
+            // A list element keeps the list's Unity decorators on its entry for the record but draws none of them (Decisions.md, K33).
+            bool element = node.ElementOf != null;
+            List<DecoratorDrawer> unityDecorators = (unityDrawsDecorators || element) ? null : node.UnityDrawer.Decorators;
             bool[] used = unityDecorators != null ? new bool[unityDecorators.Count] : null;
             foreach (Attribute attribute in member.Attributes)
             {
@@ -202,13 +205,13 @@ namespace PD.QuetzInspector.Editor.Drawing.Lanes
                         titles = titles ?? new List<Item>();
                         titles.Add(Item.Title(title.Title, title.Subtitle, title.Bold, title.HorizontalLine, 2 * titles.Count));
                         continue;
-                    case HeaderAttribute header when !unityDrawsDecorators:
+                    case HeaderAttribute header when !unityDrawsDecorators && !element:
                         item = new Item(ItemKind.Header, header.header, 0f, null);
                         break;
-                    case SpaceAttribute space when !unityDrawsDecorators:
+                    case SpaceAttribute space when !unityDrawsDecorators && !element:
                         item = new Item(ItemKind.Space, null, space.height, null);
                         break;
-                    case PropertyAttribute _ when !unityDrawsDecorators:
+                    case PropertyAttribute _ when !unityDrawsDecorators && !element:
                         DecoratorDrawer decorator = TakeDecorator(unityDecorators, used, attribute.GetType());
                         if (decorator == null || !UnityInternals.CanDecoratorDrawInImgui(decorator.GetType()))
                         {

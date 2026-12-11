@@ -143,6 +143,9 @@ namespace PD.QuetzInspector.Migration.Steps
         /// <summary>passed, failed, skipped (no Odin dump before) or "" while not run.</summary>
         public string goldenMasterStatus = string.Empty;
 
+        /// <summary>The phase the compare ran at; 0 while it has not run.</summary>
+        public int goldenMasterPhase;
+
         public string quetzDumpPath = string.Empty;
         public string diffReportPath = string.Empty;
         public string inspectAllStatus = string.Empty;

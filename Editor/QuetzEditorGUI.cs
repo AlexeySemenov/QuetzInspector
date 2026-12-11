@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PD.QuetzInspector.Editor.Drawing;
 using PD.QuetzInspector.Editor.Popups;
+using PD.QuetzInspector.Editor.Values;
 using UnityEditor;
 using UnityEngine;
 
@@ -40,7 +41,22 @@ namespace PD.QuetzInspector.Editor
         /// </summary>
         public static void ShowDropdown<T>(Rect activatorRect, string title, IReadOnlyList<T> items, Func<T, string> getItemName, Action<T> onSelected)
         {
-            QuetzDropdown.Show(activatorRect, title, items, getItemName, onSelected);
+            // The confirm is project code that may add or remove list entries itself (a toolbar catalog): it runs inside the drawing tree's
+            // project-callback scope, so the next Layout rebuilds the list without running its handlers (Decisions.md, K26).
+            QuetzPropertyTree tree = DrawContext.Current?.Tree;
+            Action<T> confirm = onSelected;
+            if (tree != null && onSelected != null)
+            {
+                confirm = item =>
+                {
+                    using (ProjectCallbackScope.Enter(tree))
+                    {
+                        onSelected(item);
+                    }
+                };
+            }
+
+            QuetzDropdown.Show(activatorRect, title, items, getItemName, confirm);
         }
 
         private static GUIContent GetIconContent(SdfIconType icon)

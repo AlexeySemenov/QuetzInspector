@@ -16,8 +16,8 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
     /// <summary>
     /// The fixed rules of the tolerant Odin-vs-Quetz compare (Documentation~/GoldenMaster.md): which fields and attributes are compared,
-    /// which attributes Phase 3 draws, how the editor names map, and the tree walks every pass comparison needs. Every rule here has a twin
-    /// in the Python gate oracle, and the two must agree entry by entry.
+    /// which attributes Phase 3 draws, which of Odin's list menu items Quetz does not offer, how the editor names map, and the tree walks
+    /// every pass comparison needs. Every rule here has a twin in the Python gate oracle, and the two must agree entry by entry.
     /// </summary>
     internal static class GoldenMasterDiffRules
     {
@@ -32,13 +32,33 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         public const string RuleGroupLabel = "group label";
         public const string RuleButtonGroupShowInInspector = "ButtonGroup implied ShowInInspector";
         public const string RuleListMenus = "P4 list menu roles";
+        public const string RuleListMenuItems = "list menu items dropped";
 
-        /// <summary>The model fields compared exactly, in report order.</summary>
+        /// <summary>The model fields compared exactly before phase 4, in report order.</summary>
         public static readonly string[] ModelFields =
         {
             "unityPath", "kind", "depth", "siblingIndex", "groupKind", "groupId", "valueType", "managedType", "label", "labelHidden", "visible",
             "valueState", "prefabOverride", "expanded"
         };
+
+        /// <summary>Phase 4 adds the collection counts and the per-target fields; the derived list settings stay informational.</summary>
+        public static readonly string[] PhaseFourModelFields =
+        {
+            "unityPath", "kind", "depth", "siblingIndex", "groupKind", "groupId", "valueType", "managedType", "label", "labelHidden", "visible",
+            "valueState", "prefabOverride", "expanded", "listCount", "targetCounts", "targetManagedTypes"
+        };
+
+        // Odin's list menu items that Quetz does not offer (D7, D20) or builds later (Paste Element, Phase 6), compared without a trailing
+        // " (disabled)". "Change Type" is dropped only on a list header: an SR list's own header offers it in Odin (D20), a row does not.
+        private static readonly HashSet<string> DroppedListMenuItems = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Customize Type", "Open in new inspector", "Paste Element", "Normalize", "Zero", "One", "Right", "Left", "Up", "Down", "Forward", "Back"
+        };
+
+        private const string DroppedListMenuPrefix = "Resolve type conflict";
+        private const string ChangeTypeItem = "Change Type";
+        private const string MenuSeparator = "---";
+        private const string DisabledSuffix = " (disabled)";
 
         private static readonly HashSet<string> CollectionKinds = new HashSet<string>
         {
@@ -74,6 +94,53 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         };
 
         private static readonly HashSet<string> AllowFields = CreateAllowFields();
+
+        public static string[] ModelFieldsFor(int phase)
+        {
+            return phase >= 4 ? PhaseFourModelFields : ModelFields;
+        }
+
+        /// <summary>
+        /// A list role's Odin items without the dropped items (see <see cref="DroppedListMenuItems"/>), then without separators left at an
+        /// edge or next to another separator; <paramref name="dropped"/> counts the removed items, separators included.
+        /// </summary>
+        public static string[] FilterOdinListMenu(string role, string[] items, out int dropped)
+        {
+            List<string> kept = new List<string>();
+            dropped = 0;
+            foreach (string item in items ?? Array.Empty<string>())
+            {
+                string name = item ?? string.Empty;
+                if (name.EndsWith(DisabledSuffix, StringComparison.Ordinal))
+                {
+                    name = name.Substring(0, name.Length - DisabledSuffix.Length);
+                }
+
+                bool drop = DroppedListMenuItems.Contains(name) || name.StartsWith(DroppedListMenuPrefix, StringComparison.Ordinal) ||
+                    (role == GoldenMasterKinds.MenuListHeader && name == ChangeTypeItem);
+                if (drop)
+                {
+                    dropped++;
+                    continue;
+                }
+
+                if (item == MenuSeparator && (kept.Count == 0 || kept[kept.Count - 1] == MenuSeparator))
+                {
+                    dropped++;
+                    continue;
+                }
+
+                kept.Add(item);
+            }
+
+            while (kept.Count > 0 && kept[kept.Count - 1] == MenuSeparator)
+            {
+                kept.RemoveAt(kept.Count - 1);
+                dropped++;
+            }
+
+            return kept.ToArray();
+        }
 
         public static bool IsGeometryField(string field)
         {
@@ -314,6 +381,12 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                     return Format(record.prefabOverride);
                 case "expanded":
                     return Format(record.expanded);
+                case "listCount":
+                    return Format(record.listCount);
+                case "targetCounts":
+                    return record.targetCounts == null || record.targetCounts.Length == 0 ? string.Empty : "[" + string.Join(",", Formatted(record.targetCounts)) + "]";
+                case "targetManagedTypes":
+                    return record.targetManagedTypes == null || record.targetManagedTypes.Length == 0 ? string.Empty : "[" + string.Join("|", record.targetManagedTypes) + "]";
                 default:
                     return string.Empty;
             }
@@ -322,6 +395,17 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         private static string Format(int value)
         {
             return value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        private static string[] Formatted(int[] values)
+        {
+            string[] texts = new string[values.Length];
+            for (int i = 0; i < values.Length; i++)
+            {
+                texts[i] = Format(values[i]);
+            }
+
+            return texts;
         }
 
         private static string Format(bool value)
@@ -385,7 +469,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
         private static HashSet<string> CreateAllowFields()
         {
-            HashSet<string> fields = new HashSet<string>(ModelFields)
+            HashSet<string> fields = new HashSet<string>(PhaseFourModelFields)
             {
                 "attributes", "geometry", "missing", "extra", "entry", "dirtied", "*", "editorType", "error", "targetCount", "kind", "type",
                 "contextMenus", "census"

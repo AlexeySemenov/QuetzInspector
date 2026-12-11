@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
 using PD.QuetzInspector.Editor.Drawing;
+using PD.QuetzInspector.Editor.Drawing.InlineEditors;
+using PD.QuetzInspector.Editor.Drawing.ManagedReferences;
 using PD.QuetzInspector.Editor.State;
 using PD.QuetzInspector.Editor.Tree;
 using PD.QuetzInspector.Editor.Unity;
 using PD.QuetzInspector.Editor.Values;
+using PD.QuetzInspector.Editor.Values.ManagedReferences;
 using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -25,17 +28,25 @@ namespace PD.QuetzInspector.Editor
         private SerializedObject[] singleTargets;
         private int[] singleTargetStamps;
         private int layoutStamp;
+        private int[] lastDirtyCounts;
+        private NestedTreeCache nested;
 
         internal Action RepaintRequest;
 
-        internal QuetzPropertyTree(SerializedObject serializedObject) : this(serializedObject, null)
+        internal QuetzPropertyTree(SerializedObject serializedObject) : this(serializedObject, null, null)
         {
         }
 
-        internal QuetzPropertyTree(SerializedObject serializedObject, ExpansionOverlay overlay)
+        internal QuetzPropertyTree(SerializedObject serializedObject, ExpansionOverlay overlay) : this(serializedObject, overlay, null)
+        {
+        }
+
+        /// <param name="host">The inline-editor node a nested tree is drawn for; null for an inspector's own tree.</param>
+        internal QuetzPropertyTree(SerializedObject serializedObject, ExpansionOverlay overlay, InlineHost host)
         {
             UnitySerializedObject = serializedObject;
             Overlay = overlay;
+            Host = host;
             targets = serializedObject.targetObjects;
             weakTargets = new object[targets.Length];
             for (int i = 0; i < targets.Length; i++)
@@ -45,8 +56,9 @@ namespace PD.QuetzInspector.Editor
 
             RootType = targets.Length > 0 && targets[0] != null ? targets[0].GetType() : typeof(Object);
 #if UNITY_6000_0_OR_NEWER
-            // Decisions.md, L1 (root inset): on 6000.3 a ScriptableObject's root list sits directly in the host's padded group.
-            WrapsRoot = !(targets.Length > 0 && targets[0] is ScriptableObject);
+            // Decisions.md, L1 (root inset): on 6000.3 a ScriptableObject's root list sits directly in the host's padded group; a nested tree's
+            // root is inline content in its host's list.
+            WrapsRoot = host != null || !(targets.Length > 0 && targets[0] is ScriptableObject);
 #else
             WrapsRoot = true;
 #endif
@@ -78,6 +90,32 @@ namespace PD.QuetzInspector.Editor
 
         /// <summary>Non-null in dumps and InspectAll: expansion lives here instead of the persisted store.</summary>
         internal ExpansionOverlay Overlay { get; }
+
+        /// <summary>The inline-editor node a nested tree is drawn for (Decisions.md, K30); null for an inspector's own tree.</summary>
+        internal InlineHost Host { get; }
+
+        /// <summary>The lists' page, search and drag state, keyed by list path, for the tree's lifetime (Decisions.md, K34).</summary>
+        internal ListUiState ListUi { get; } = new ListUiState();
+
+        /// <summary>The nested trees of this tree's inline editors, created on first use and disposed with the tree.</summary>
+        internal NestedTreeCache Nested => nested ?? (nested = new NestedTreeCache(this));
+
+        /// <summary>The targets' managed references whose type no longer loads, refreshed when the dirty fingerprint moves.</summary>
+        internal MissingTypes MissingTypes { get; } = new MissingTypes();
+
+        /// <summary>The managed-reference slot that holds each object first in the current pass; a later one is an alias (Decisions.md, K29).</summary>
+        internal ManagedReferenceAliases ManagedAliases { get; } = new ManagedReferenceAliases();
+
+        /// <summary>
+        /// This Layout follows an undo or redo: a list or managed reference that changed shape is rebuilt under A3 alone (Decisions.md, K26).
+        /// </summary>
+        internal bool LayoutFollowsUndo { get; private set; }
+
+        /// <summary>
+        /// A target's dirty count moved since the tree last agreed with its targets and is not zero: something outside Quetz wrote, and a shape
+        /// change seen on this Layout counts as structural (Decisions.md, K26; a save resets the count, a reload or import leaves it).
+        /// </summary>
+        internal bool OutsideDirtied { get; private set; }
 
         /// <summary>m_Script, drawn disabled above the members and never recorded; null when the object has none.</summary>
         internal SerializedProperty ScriptProperty { get; private set; }
@@ -166,6 +204,13 @@ namespace PD.QuetzInspector.Editor
                 layoutStamp++;
                 bool undo = ConsumeUndoPerformed();
                 long fingerprint = Fingerprint();
+                LayoutFollowsUndo = undo;
+                OutsideDirtied = fingerprint != lastFingerprint && DirtiedSinceBaseline();
+                if (fingerprint != lastFingerprint)
+                {
+                    MissingTypes.Refresh(this);
+                }
+
                 if (undo || resyncPending || fingerprint != lastFingerprint)
                 {
                     // Written outside this SerializedObject (an undo, a button, anyone's SetDirty): read it again, and mark its mixed-value
@@ -180,6 +225,7 @@ namespace PD.QuetzInspector.Editor
                 }
 
                 lastFingerprint = fingerprint;
+                TakeDirtyBaseline();
                 if (resyncPending)
                 {
                     resyncPending = false;
@@ -197,7 +243,12 @@ namespace PD.QuetzInspector.Editor
 
                 EnsureBuilt();
                 StateRefresher.Refresh(this);
+
+                // Decisions.md, K30: nested trees no longer drawn are swept once per host Layout, also when no inline editor draws.
+                nested?.NoteLayout(context);
                 Changes.CheckUndo(undo);
+                LayoutFollowsUndo = false;
+                OutsideDirtied = false;
             }
             else if (rootProperties == null || rebuildPending || skipUntilLayout)
             {
@@ -254,6 +305,7 @@ namespace PD.QuetzInspector.Editor
             {
                 UnitySerializedObject.ApplyModifiedProperties();
                 lastFingerprint = Fingerprint();
+                TakeDirtyBaseline();
             }
 
             Changes.Flush();
@@ -280,6 +332,7 @@ namespace PD.QuetzInspector.Editor
             UnitySerializedObject.SetIsDifferentCacheDirty();
             UnitySerializedObject.Update();
             lastFingerprint = Fingerprint();
+            TakeDirtyBaseline();
             if (rootProperties != null && !rebuildPending && !StructureCheck.Holds(this))
             {
                 InvalidateStructure();
@@ -367,6 +420,40 @@ namespace PD.QuetzInspector.Editor
             return sum;
         }
 
+        /// <summary>Each target's dirty count, taken whenever the fingerprint is: the baseline of <see cref="OutsideDirtied"/>.</summary>
+        private void TakeDirtyBaseline()
+        {
+            if (lastDirtyCounts == null || lastDirtyCounts.Length != targets.Length)
+            {
+                lastDirtyCounts = new int[targets.Length];
+            }
+
+            for (int i = 0; i < targets.Length; i++)
+            {
+                lastDirtyCounts[i] = targets[i] != null ? EditorUtility.GetDirtyCount(targets[i]) : 0;
+            }
+        }
+
+        /// <summary>Whether a target's dirty count moved since the baseline and is not zero: a write, not a save, a reload or an import.</summary>
+        private bool DirtiedSinceBaseline()
+        {
+            if (lastDirtyCounts == null || lastDirtyCounts.Length != targets.Length)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < targets.Length; i++)
+            {
+                int count = targets[i] != null ? EditorUtility.GetDirtyCount(targets[i]) : 0;
+                if (count != lastDirtyCounts[i] && count > 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         internal void RequestRepaint()
         {
             RepaintRequest?.Invoke();
@@ -437,6 +524,8 @@ namespace PD.QuetzInspector.Editor
                 singleTargets = null;
             }
 
+            nested?.Dispose();
+            nested = null;
             rootProperties?.Clear();
             RepaintRequest = null;
         }

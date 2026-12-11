@@ -17,11 +17,24 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
 
         public static void Draw(QuetzProperty node, GUIContent label)
         {
-            DrawField(node, label, false);
+            if (!DrawField(node, label, false))
+            {
+                return;
+            }
+
+            if (node.Clamp != null)
+            {
+                ClampPending(node, node.SerializedProperty);
+            }
+
+            ValueChangeTracker.MarkChanged(node);
         }
 
-        /// <summary>Unity's field over the node's property; <paramref name="includeChildren"/> for interim collections (Decisions.md, D12).</summary>
-        public static void DrawField(QuetzProperty node, GUIContent label, bool includeChildren)
+        /// <summary>
+        /// Unity's field over the node's property, with its children when <paramref name="includeChildren"/>; true when an event other than Layout and Repaint changed the property's content. Marks nothing: the caller
+        /// decides what the change is.
+        /// </summary>
+        public static bool DrawField(QuetzProperty node, GUIContent label, bool includeChildren)
         {
             SerializedProperty property = node.SerializedProperty;
             bool skip = SkipsDecorators(node);
@@ -30,13 +43,12 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
                 // Odin's [Min] block (Decisions.md, L4), 20 px with zero margins; the field sits in the 18 px band 1 px below its top.
                 Rect block = QuetzLayout.FlushRow(MinRowHeight);
                 Rect field = new Rect(block.x, block.y + 1f, block.width, QuetzLayout.LineHeight);
-                DrawTracked(node, field, property, label, includeChildren, skip);
-                return;
+                return DrawTracked(field, property, label, includeChildren, skip);
             }
 
             float height = UnityInternals.GetHeight(property, label, includeChildren, skip);
             Rect row = QuetzLayout.FieldRow(height);
-            DrawTracked(node, row, property, label, includeChildren, skip);
+            return DrawTracked(row, property, label, includeChildren, skip);
         }
 
         /// <summary>
@@ -54,33 +66,15 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
             return node.Kind == PropertyKind.UnityDrawn && node.Member != null && node.Member.HasAttribute<MinAttribute>();
         }
 
-        private static void DrawTracked(QuetzProperty node, Rect rect, SerializedProperty property, GUIContent label, bool includeChildren, bool skip)
+        private static bool DrawTracked(Rect rect, SerializedProperty property, GUIContent label, bool includeChildren, bool skip)
         {
             // Layout and Repaint never edit; other events compare the content hash so a click that changes nothing is not a change.
             EventType type = Event.current.type;
             bool tracking = type != EventType.Layout && type != EventType.Repaint;
             uint before = tracking ? property.contentHash : 0u;
-            long shapeBefore = tracking && node.Kind == PropertyKind.Interim ? Shape(property) : 0L;
             EditorGUI.BeginChangeCheck();
             UnityInternals.DrawField(rect, property, label, includeChildren, skip);
-            if (!EditorGUI.EndChangeCheck() || !tracking || property.contentHash == before)
-            {
-                return;
-            }
-
-            if (node.Kind == PropertyKind.Interim && property.propertyType != SerializedPropertyType.ObjectReference && Shape(property) == shapeBefore)
-            {
-                // Q15: an edit inside one element of an interim list (or inside a managed reference) is a child change.
-                ValueChangeTracker.MarkChildChanged(node);
-                return;
-            }
-
-            if (node.Clamp != null)
-            {
-                ClampPending(node, property);
-            }
-
-            ValueChangeTracker.MarkChanged(node);
+            return EditorGUI.EndChangeCheck() && tracking && property.contentHash != before;
         }
 
         /// <summary>D1 on a numeric row Unity drew (a [Min] row with MinValue): the pending value is clamped before the tree applies it.</summary>
@@ -119,21 +113,6 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
 
                     break;
             }
-        }
-
-        /// <summary>
-        /// What makes an interim node's change structural rather than a child edit: a list's size, a managed reference's type (an inline
-        /// editor's object field changes only its reference, always the node's own value). Element order is not part of it, so a
-        /// reordered list counts as a child change (Q15 leaves drag-reorder open).
-        /// </summary>
-        private static long Shape(SerializedProperty property)
-        {
-            if (property.propertyType == SerializedPropertyType.ManagedReference)
-            {
-                return property.managedReferenceId;
-            }
-
-            return property.isArray ? property.arraySize : 0L;
         }
     }
 }

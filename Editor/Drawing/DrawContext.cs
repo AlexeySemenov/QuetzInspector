@@ -63,6 +63,12 @@ namespace PD.QuetzInspector.Editor.Drawing
         /// <summary>The first root node drawn as a block this event: a Header on it is 20 px instead of 28 (Decisions.md, L3).</summary>
         public QuetzProperty FirstRootBlock { get; set; }
 
+        /// <summary>
+        /// Indent levels an InlineProperty reset to 0 for its labels (Decisions.md, L9) that a list inside still counts: its rows' inset and its
+        /// left margin follow the foldout-headed ancestors back to the nearest list element (L21, L27). A list element resets it.
+        /// </summary>
+        public int HeldIndent { get; set; }
+
         /// <summary>EditorGUIUtility.labelWidth when the tree started drawing: InlineProperty content restarts it (Q27).</summary>
         public float RootLabelWidth { get; private set; }
 

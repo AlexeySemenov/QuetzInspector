@@ -1,5 +1,9 @@
 using System;
 using System.Collections.Generic;
+using PD.QuetzInspector.Editor.Drawing.InlineEditors;
+using PD.QuetzInspector.Editor.Drawing.Lists;
+using PD.QuetzInspector.Editor.Drawing.ManagedReferences;
+using PD.QuetzInspector.Editor.Drawing.Tables;
 using PD.QuetzInspector.Editor.Resolvers;
 using PD.QuetzInspector.Editor.State.Messages;
 using PD.QuetzInspector.Editor.Tree;
@@ -31,7 +35,11 @@ namespace PD.QuetzInspector.Editor.State
         /// <summary>The drawing value, from the expansion store or the overlay, taken on Layout.</summary>
         public bool Expanded;
 
+        /// <summary>The node shows a mixed value: for a list a length that differs between the targets, for a managed reference a runtime type (Q34).</summary>
         public bool IsMixed;
+
+        /// <summary>The value differs between the targets anywhere inside it: a list's elements or a managed reference's members count (D5, K19).</summary>
+        public bool ValuesDiffer;
 
         public readonly GUIContent Label = new GUIContent();
 
@@ -86,6 +94,7 @@ namespace PD.QuetzInspector.Editor.State
             }
 
             IsMixed = ComputeMixed(node);
+            ValuesDiffer = IsMixed || (IsCollection(node.Kind) && node.Tree.DiffersAcrossTargets(node.SerializedProperty));
             Expanded = ReadExpanded(node);
             if (node.LabelSlot != null || node.TooltipSlot != null)
             {
@@ -130,8 +139,29 @@ namespace PD.QuetzInspector.Editor.State
 
         public static bool ReadExpanded(QuetzProperty node)
         {
+            if (node.Kind == PropertyKind.List && node.List != null && !node.List.Settings.ShowFoldout)
+            {
+                // A list without a foldout is always open.
+                return true;
+            }
+
+            bool defaultOpen = DefaultOpen(node);
             ExpansionOverlay overlay = node.Tree.Overlay;
-            return overlay != null ? overlay.IsOpen(node.Path) : ExpansionStore.IsOpen(ExpansionKey(node));
+            return overlay != null ? overlay.IsOpen(node.Path, defaultOpen) : ExpansionStore.IsOpen(ExpansionKey(node), defaultOpen);
+        }
+
+        /// <summary>The node's state before anyone toggled it: a list's DefaultExpandedState, an InlineEditor's Expanded; collapsed otherwise.</summary>
+        public static bool DefaultOpen(QuetzProperty node)
+        {
+            switch (node.Kind)
+            {
+                case PropertyKind.List:
+                    return node.List != null && node.List.Settings.DefaultOpen;
+                case PropertyKind.InlineEditor:
+                    return node.Inline?.Attribute != null && node.Inline.Attribute.Expanded;
+                default:
+                    return false;
+            }
         }
 
         /// <summary>A foldout click: the store (or overlay) changes now, <see cref="Expanded"/> follows on the next Layout.</summary>
@@ -202,12 +232,81 @@ namespace PD.QuetzInspector.Editor.State
                 return false;
             }
 
-            if (node.Kind == PropertyKind.RectPart)
+            switch (node.Kind)
             {
-                return node.ComponentCount > 0 && AnyComponentMixed(node);
+                case PropertyKind.RectPart:
+                    return node.ComponentCount > 0 && AnyComponentMixed(node);
+                case PropertyKind.List:
+                    // Q34: a list is mixed when its length differs between the targets. Array.size's own flag also reads true for equal lengths
+                    // whose elements differ, so the lengths are compared.
+                    return property.hasMultipleDifferentValues && LengthsDiffer(node);
+                case PropertyKind.ManagedReference:
+                    // Q34: a managed reference is mixed when its runtime type differs between the targets.
+                    return property.hasMultipleDifferentValues && TypesDiffer(node);
+                case PropertyKind.Composite when node.ValueType != null && node.ValueType.IsValueType:
+                    // Odin compares a struct by its Equals: equal data in different instances of its reference fields (arrays, classes) differ.
+                    return node.Tree.DiffersAcrossTargets(property) || StructValuesDiffer(node);
+                default:
+                    return node.Tree.DiffersAcrossTargets(property);
+            }
+        }
+
+        /// <summary>Whether a struct's boxed values differ between the targets by the struct's own Equals.</summary>
+        private bool StructValuesDiffer(QuetzProperty node)
+        {
+            if (!PropertyPathWalker.TryGetValue(node, 0, out object first))
+            {
+                return false;
             }
 
-            return node.Tree.DiffersAcrossTargets(property);
+            int count = node.Tree.Targets.Length;
+            for (int i = 1; i < count; i++)
+            {
+                if (PropertyPathWalker.TryGetValue(node, i, out object other) && !SameValue(node, first, other))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool IsCollection(PropertyKind kind)
+        {
+            return kind == PropertyKind.List || kind == PropertyKind.ManagedReference || kind == PropertyKind.InlineEditor;
+        }
+
+        private static bool LengthsDiffer(QuetzProperty node)
+        {
+            int count = node.Tree.Targets.Length;
+            int first = ListInfo.LiveCount(node, 0);
+            for (int i = 1; i < count; i++)
+            {
+                if (ListInfo.LiveCount(node, i) != first)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Whether the runtime types of a managed reference's values differ between the targets (null counts as a type).</summary>
+        private static bool TypesDiffer(QuetzProperty node)
+        {
+            int count = node.Tree.Targets.Length;
+            PropertyPathWalker.TryGetValue(node, 0, out object first);
+            Type firstType = first?.GetType();
+            for (int i = 1; i < count; i++)
+            {
+                PropertyPathWalker.TryGetValue(node, i, out object other);
+                if (other?.GetType() != firstType)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static bool AnyComponentMixed(QuetzProperty node)
@@ -289,7 +388,10 @@ namespace PD.QuetzInspector.Editor.State
         }
     }
 
-    /// <summary>Refreshes the state of every node a draw can reach, on Layout: collapsed subtrees and children of hidden nodes are skipped.</summary>
+    /// <summary>
+    /// Refreshes the state of every node a draw can reach, on Layout: collapsed subtrees and children of hidden nodes are skipped, except that
+    /// their built lists and managed references still follow a shape change (ShapeCheck).
+    /// </summary>
     internal static class StateRefresher
     {
         public static void Refresh(QuetzPropertyTree tree)
@@ -303,9 +405,13 @@ namespace PD.QuetzInspector.Editor.State
 
         public static void Refresh(QuetzProperty node)
         {
+            ShapeCheck.Refresh(node);
             node.State.Refresh(node);
             if (!node.State.Visible || !DrawsChildren(node))
             {
+                // Built nodes below stay built: a list or reference among them that changed shape drops its children now, before the undo
+                // signatures read them (Decisions.md, K26).
+                ShapeCheck.RefreshBuiltBelow(node);
                 return;
             }
 
@@ -329,6 +435,13 @@ namespace PD.QuetzInspector.Editor.State
                     return node.IsInline || node.State.Expanded;
                 case PropertyKind.RectFoldout:
                     return node.State.Expanded;
+                case PropertyKind.List:
+                    return node.List != null && node.List.Settings.IsTable ? TableListDrawer.DrawsChildren(node) : ListDrawer.DrawsChildren(node);
+                case PropertyKind.ManagedReference:
+                    return ManagedReferenceDrawer.DrawsChildren(node);
+                case PropertyKind.InlineEditor:
+                    // An inline editor draws its own nested tree, never children of this one.
+                    return InlineEditorDrawer.DrawsChildren(node);
                 default:
                     return false;
             }

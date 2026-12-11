@@ -85,7 +85,7 @@ namespace PD.QuetzInspector.Migration
                 case OdinRemoval.StepName:
                     return OdinRemoval.Run(CodeTransfer.CliDriver, GoldenMasterEnvironment.HasCommandLineFlag(NoSnapshotArgument), report);
                 case VerifyStep.StepName:
-                    return VerifyStep.Run(ReadVerifyOptions(report), completed);
+                    return RunVerify(report, completed);
                 case TraceCleanupStep.StepName:
                     return TraceCleanupStep.Run(CodeTransfer.CliDriver, GoldenMasterEnvironment.HasCommandLineFlag(AcceptDocsArgument), report);
                 case GuardStep.StepName:
@@ -101,6 +101,21 @@ namespace PD.QuetzInspector.Migration
             }
         }
 
+        private static StepOutcome RunVerify(string report, Action<StepOutcome> completed)
+        {
+            VerifyOptions options = ReadVerifyOptions(report);
+            if (options != null)
+            {
+                return VerifyStep.Run(options, completed);
+            }
+
+            StepOutcome refused = StepOutcome.Refuse(VerifyStep.StepName,
+                $"Verify could not start: unknown {PhaseArgument} \"{GoldenMasterEnvironment.GetCommandLineValue(PhaseArgument)}\"; use 2, 3 or 4.", null);
+            refused.ExitCode = ExitCouldNotStart;
+            return refused;
+        }
+
+        // Null when -quetzGmPhase names no phase the compare knows; without it, the compare's own default.
         private static VerifyOptions ReadVerifyOptions(string report)
         {
             VerifyOptions options = new VerifyOptions
@@ -112,11 +127,17 @@ namespace PD.QuetzInspector.Migration
             };
 
             string phase = GoldenMasterEnvironment.GetCommandLineValue(PhaseArgument);
-            if (phase == "2")
+            if (phase == null)
             {
-                options.GoldenMasterPhase = 2;
+                return options;
             }
 
+            if (phase.Length != 1 || phase[0] < '2' || phase[0] > '4')
+            {
+                return null;
+            }
+
+            options.GoldenMasterPhase = phase[0] - '0';
             return options;
         }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using PD.QuetzInspector.Editor.Resolvers;
@@ -7,10 +8,12 @@ using UnityEditor;
 namespace PD.QuetzInspector.Editor.Tree
 {
     /// <summary>
-    /// Reaches the live objects behind a node, per target: the chain of FieldInfos from the root object to the node's owner, group nodes
-    /// skipped. Reads go through readers compiled once per chain and member (CompiledAccessors), so Layout runs no reflection; a struct step
-    /// reads a boxed copy. The write path walks the FieldInfos, and a write into a struct writes it back up the chain. boxedValue is never
-    /// used to reach a live object: it returns a copy. The chain and its reader are cached on the node.
+    /// Reaches the live objects behind a node, per target: the steps from the root object to the node's owner (PathStep: fields, and an
+    /// element of a list for a node inside one), group nodes skipped. An element node's parent is its list's parent, the object that declares
+    /// the list, so an expression on a list resolves as on its other members. Reads go through readers compiled once per step sequence
+    /// (CompiledAccessors), so Layout runs no reflection; a struct step reads a boxed copy. The write path walks the steps, and a write into a
+    /// struct writes it back up the chain, into a list's slot for a struct element. boxedValue is never used to reach a live object: it returns
+    /// a copy. The steps and the bound reader are cached on the node.
     /// </summary>
     internal static class PropertyPathWalker
     {
@@ -30,10 +33,44 @@ namespace PD.QuetzInspector.Editor.Tree
             return reader(targets[targetIndex], out parent);
         }
 
-        /// <summary>The fields from a target to the node's parent (group nodes skipped); null when one step is not a field.</summary>
-        public static FieldInfo[] ParentFields(QuetzProperty node)
+        /// <summary>The steps from a target to the node's parent (group nodes skipped); null when one owner is not a field.</summary>
+        public static NodePath ParentPath(QuetzProperty node)
         {
-            return GetChain(node);
+            return GetPath(node);
+        }
+
+        /// <summary>
+        /// The steps from a target to the node's own value: its parent's steps, then its field, then the element index for an element node;
+        /// null when the node is not a serialized field or an element of one.
+        /// </summary>
+        public static NodePath ValuePath(QuetzProperty node)
+        {
+            NodePath parent = GetPath(node);
+            QuetzProperty member = node.ElementOf ?? node;
+            if (parent == null || !(member.Member?.Member is FieldInfo field))
+            {
+                return null;
+            }
+
+            bool element = node.ElementOf != null;
+            if (element && member.ValueType == null)
+            {
+                return null;
+            }
+
+            PathStep[] steps = new PathStep[parent.Steps.Length + (element ? 2 : 1)];
+            Array.Copy(parent.Steps, steps, parent.Steps.Length);
+            steps[parent.Steps.Length] = PathStep.ForField(field);
+            if (!element)
+            {
+                return new NodePath(steps, parent.Indices);
+            }
+
+            steps[steps.Length - 1] = PathStep.ForElement(member.ValueType);
+            int[] indices = new int[parent.Indices.Length + 1];
+            Array.Copy(parent.Indices, indices, parent.Indices.Length);
+            indices[indices.Length - 1] = node.ElementIndex;
+            return new NodePath(steps, indices);
         }
 
         public static bool TryGetValue(QuetzProperty node, int targetIndex, out object value)
@@ -47,6 +84,11 @@ namespace PD.QuetzInspector.Editor.Tree
             value = null;
             fault = null;
             MemberInfo member = node.Member?.Member;
+            if (node.ElementOf != null)
+            {
+                return member is FieldInfo && TryGetElement(node, targetIndex, out value);
+            }
+
             if (member is FieldInfo field)
             {
                 if (!TryGetParent(node, targetIndex, out object parent) && !field.IsStatic)
@@ -92,12 +134,12 @@ namespace PD.QuetzInspector.Editor.Tree
         public static bool TrySetValue(QuetzProperty node, int targetIndex, object value)
         {
             MemberInfo member = node.Member?.Member;
-            if (member == null || !TryGetOwners(node, targetIndex, out FieldInfo[] chain, out object[] owners))
+            if (member == null || node.ElementOf != null || !TryGetOwners(node, targetIndex, out NodePath path, out object[] owners))
             {
                 return false;
             }
 
-            object parent = owners[chain.Length];
+            object parent = owners[path.Steps.Length];
             FieldInfo field = member as FieldInfo;
             MethodInfo setter = (member as PropertyInfo)?.GetSetMethod(true);
             if (field != null ? field.IsInitOnly || field.IsLiteral : setter == null)
@@ -118,7 +160,7 @@ namespace PD.QuetzInspector.Editor.Tree
             }
             finally
             {
-                WriteBack(chain, owners);
+                WriteBack(path, owners);
             }
 
             return true;
@@ -131,39 +173,55 @@ namespace PD.QuetzInspector.Editor.Tree
         /// </summary>
         public static bool TryInvokeOnParent(QuetzProperty node, int targetIndex, Action<object> call)
         {
-            if (!TryGetOwners(node, targetIndex, out FieldInfo[] chain, out object[] owners))
+            if (!TryGetOwners(node, targetIndex, out NodePath path, out object[] owners))
             {
                 return false;
             }
 
             try
             {
-                call(owners[chain.Length]);
+                call(owners[path.Steps.Length]);
             }
             finally
             {
-                WriteBack(chain, owners);
+                WriteBack(path, owners);
             }
 
             return true;
         }
 
-        /// <summary>The objects from the target down to the node's parent: owners[0] is the target, owners[chain.Length] the parent.</summary>
-        private static bool TryGetOwners(QuetzProperty node, int targetIndex, out FieldInfo[] chain, out object[] owners)
+        /// <summary>The objects from the target down to the node's parent: owners[0] is the target, owners[path.Steps.Length] the parent.</summary>
+        private static bool TryGetOwners(QuetzProperty node, int targetIndex, out NodePath path, out object[] owners)
         {
             owners = null;
-            chain = GetChain(node);
+            path = GetPath(node);
             UnityEngine.Object[] targets = node.Tree.Targets;
-            if (chain == null || targetIndex < 0 || targetIndex >= targets.Length || targets[targetIndex] == null)
+            if (path == null || targetIndex < 0 || targetIndex >= targets.Length || targets[targetIndex] == null)
             {
                 return false;
             }
 
-            owners = new object[chain.Length + 1];
+            PathStep[] steps = path.Steps;
+            owners = new object[steps.Length + 1];
             owners[0] = targets[targetIndex];
-            for (int i = 0; i < chain.Length; i++)
+            int element = 0;
+            for (int i = 0; i < steps.Length; i++)
             {
-                owners[i + 1] = chain[i].GetValue(owners[i]);
+                if (steps[i].IsElement)
+                {
+                    int index = path.Indices[element++];
+                    if (!(owners[i] is IList list) || index < 0 || index >= list.Count)
+                    {
+                        return false;
+                    }
+
+                    owners[i + 1] = list[index];
+                }
+                else
+                {
+                    owners[i + 1] = steps[i].Field.GetValue(owners[i]);
+                }
+
                 if (owners[i + 1] == null)
                 {
                     return false;
@@ -173,17 +231,37 @@ namespace PD.QuetzInspector.Editor.Tree
             return true;
         }
 
-        /// <summary>A boxed struct owner was changed, not the live one: write each struct back into its own owner, up to the first class.</summary>
-        private static void WriteBack(FieldInfo[] chain, object[] owners)
+        /// <summary>
+        /// A boxed struct owner was changed, not the live one: write each struct back into its own owner (a field, or a list's slot), up to the
+        /// first class.
+        /// </summary>
+        private static void WriteBack(NodePath path, object[] owners)
         {
-            for (int i = chain.Length - 1; i >= 0; i--)
+            PathStep[] steps = path.Steps;
+            int element = PathStep.CountElements(steps);
+            for (int i = steps.Length - 1; i >= 0; i--)
             {
-                if (!chain[i].FieldType.IsValueType)
+                if (steps[i].IsElement)
+                {
+                    element--;
+                }
+
+                if (steps[i].ValueType == null || !steps[i].ValueType.IsValueType)
                 {
                     break;
                 }
 
-                chain[i].SetValue(owners[i], owners[i + 1]);
+                if (steps[i].IsElement)
+                {
+                    if (owners[i] is IList list)
+                    {
+                        list[path.Indices[element]] = owners[i + 1];
+                    }
+                }
+                else
+                {
+                    steps[i].Field.SetValue(owners[i], owners[i + 1]);
+                }
             }
         }
 
@@ -207,34 +285,72 @@ namespace PD.QuetzInspector.Editor.Tree
             }
 
             node.ParentReaderResolved = true;
-            FieldInfo[] chain = GetChain(node);
-            node.ParentReader = chain == null ? null : CompiledAccessors.ParentChain(chain);
+            NodePath path = GetPath(node);
+            node.ParentReader = path == null ? null : CompiledAccessors.Bind(CompiledAccessors.Parent(path.Steps), path.Indices);
             return node.ParentReader;
         }
 
-        private static FieldInfo[] GetChain(QuetzProperty node)
+        private static NodePath GetPath(QuetzProperty node)
         {
-            if (node.ParentChainResolved)
+            if (node.ParentPathResolved)
             {
-                return node.ParentChain;
+                return node.ParentPath;
             }
 
-            node.ParentChainResolved = true;
-            List<FieldInfo> steps = new List<FieldInfo>();
-            for (QuetzProperty owner = OwnerOf(node); owner != null; owner = OwnerOf(owner))
+            node.ParentPathResolved = true;
+            node.ParentPath = BuildPath(node);
+            return node.ParentPath;
+        }
+
+        /// <summary>The steps from a target to the node's parent; an element node's parent is its list's parent.</summary>
+        private static NodePath BuildPath(QuetzProperty node)
+        {
+            QuetzProperty start = node.ElementOf ?? node;
+            List<PathStep> steps = new List<PathStep>();
+            List<int> indices = new List<int>();
+            for (QuetzProperty owner = OwnerOf(start); owner != null; owner = OwnerOf(owner))
             {
+                if (owner.ElementOf != null)
+                {
+                    if (owner.ElementOf.ValueType == null)
+                    {
+                        return null;
+                    }
+
+                    steps.Add(PathStep.ForElement(owner.ElementOf.ValueType));
+                    indices.Add(owner.ElementIndex);
+                    continue;
+                }
+
                 if (!(owner.Member?.Member is FieldInfo field))
                 {
-                    node.ParentChain = null;
                     return null;
                 }
 
-                steps.Add(field);
+                steps.Add(PathStep.ForField(field));
             }
 
-            steps.Reverse();
-            node.ParentChain = steps.ToArray();
-            return node.ParentChain;
+            return NodePath.FromReversed(steps, indices);
+        }
+
+        /// <summary>Element <see cref="QuetzProperty.ElementIndex"/> of the node's list on one target, boxed for a struct element.</summary>
+        private static bool TryGetElement(QuetzProperty node, int targetIndex, out object value)
+        {
+            value = null;
+            QuetzProperty list = node.ElementOf;
+            FieldInfo field = (FieldInfo)list.Member.Member;
+            if (!TryGetParent(node, targetIndex, out object parent) && !field.IsStatic)
+            {
+                return false;
+            }
+
+            if (!list.Member.ValueReader(field.IsStatic ? null : parent, out object collection) || !(collection is IList items) || node.ElementIndex >= items.Count)
+            {
+                return false;
+            }
+
+            value = items[node.ElementIndex];
+            return true;
         }
 
         /// <summary>
