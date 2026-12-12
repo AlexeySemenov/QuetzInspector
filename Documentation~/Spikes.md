@@ -3,7 +3,7 @@
 Phase 0 tested three sets of assumptions before any code that rests on them was written: those behind the migration
 wizard, the Unity internals the inspector core reads, and the measurements the performance baseline takes. The spikes ran on 2026-12-08, M11 on 2026-12-09, on Windows 11, under Unity
 6000.3.20f1 and 2022.3.62f2. The attribute drawers added a fourth set on 2026-12-10, the editor facts they rest on, and
-the collections a fifth on 2026-12-11. Each result names the Unity versions it was seen on. Where only one version is
+the collections a fifth on 2026-12-11; the parity round added a sixth on 2026-12-11 and 2026-12-12. Each result names the Unity versions it was seen on. Where only one version is
 named, the other was not run.
 
 ## Migration
@@ -259,9 +259,9 @@ built. Where a fact came from Unity's own assemblies, it was read from their IL,
 
 ### What the collections do because of this
 
-- **Menus** go through `contextualPropertyMenu` on the scope of the header or row, with no fallback (SP1). A header drawn
-  with the GUI disabled gets Unity's items only; it is not drawn enabled for its menu, which would enable Paste
-  ([Decisions.md, Q33](Decisions.md#q33)).
+- **Menus** go through `contextualPropertyMenu` on the scope of the header or row (SP1). For a header drawn with the GUI
+  disabled, Quetz builds the menu itself, with Unity's items and its own all disabled (PR1 below); the header is not drawn
+  enabled for its menu, which would enable Paste ([Decisions.md, Q33](Decisions.md#q33)).
 - **Remove** still repeats the delete until the size dropped, for versions that null an object element first (SP2;
   [Decisions.md, K27](Decisions.md#k27)).
 - **Copies of managed references** are new instances made by walking the source by path, and every copy Unity makes is
@@ -284,3 +284,46 @@ built. Where a fact came from Unity's own assemblies, it was read from their IL,
 
 - SP8, SP9, SP11 and SP14 on 2022.3.
 - A real right-click and a real drag on lists and managed references, on both versions (SP1, SP14).
+
+## Editor facts the parity round rests on
+
+The parity and performance round read these on 2026-12-11 and 2026-12-12, in the Odin-free fixture projects and on copies
+of the production projects, by scratch editor scripts. What Odin does was observed in the same round and stands in
+[Decisions.md](Decisions.md#later-observations), O9 to O18. Where a fact came from Unity's own assemblies, it was read from
+their IL, never from a decompiled source.
+
+### Results
+
+| # | Question | Observed | 6000.3 | 2022.3 |
+|---|---|---|---|---|
+| PR1 | Can a property menu be built while the GUI is disabled? | Yes. `EditorGUI.FillPropertyContextMenu`, the builder `EndProperty` uses, reads `GUI.enabled` itself: it returns Unity's items with Copy and Paste disabled and calls no hook. It is internal, with a different overload on each version | yes | yes |
+| PR2 | What does Unity keep of a managed reference whose type is missing? | Its data, as long as the slot keeps its index. Writing null to the slot changes nothing, because Unity already reads it as null. A move of the slot, and an insert, a remove or a move before it, make the next save write null there; an undo brings the data back. `ClearManagedReferenceWithMissingType` clears the slot, and undo does not bring it back | yes | the null write and the move only |
+| PR3 | Which editor does Unity pick for several objects of a type whose project editor lacks `CanEditMultipleObjects`? | Not that one. Its lookup for several objects goes on to the fallback editors, so a fallback editor that can edit several objects gets the selection. With none, the result is Unity's default inspector | yes | yes |
+| PR4 | Does `boxedValue` return a row of a closed generic class? | On 6000.3 yes. On 2022.3 Unity refuses the type with an error | yes | no |
+| PR5 | May a serialized field be named `references`? | No. Unity writes an object's managed references under that key: it logs that the field is serialized twice, and a copy of the object loses the values | yes | not run |
+| PR6 | What does a glyph that the editor's font lacks cost? | TextCore loads the fallback font faces that have it, once per domain. The triangles of the paging controls loaded two Windows faces and cost 33 to 38 ms in the first paged list drawn | yes | not run |
+| PR7 | Does it cost anything that `EditorGUI.PropertyField` looks up the property's handler again? | Nothing measurable: 3.03 to 3.24 µs per field with the second lookup and 3.09 to 3.34 µs without it | yes | IL only |
+| PR8 | In what order does Unity undo and redo an array write and the creation of a sub-asset made in one step? | Undo replays the records backwards. Redo writes the array before it creates the sub-asset again, so the array in memory holds a dead reference until the asset is loaded again; the saved file is right | yes | yes |
+
+### What the package does because of this
+
+- **The menu of a disabled header** is built with Unity's builder, found by reflection once. Without it Unity's own menu
+  stays (PR1; [Decisions.md, Q33](Decisions.md#q33)).
+- **The box of a missing type** goes away when its slot moves and stays when `None` is picked (PR2;
+  [Decisions.md, K29](Decisions.md#k29)).
+- **The fallback editors** draw Unity's default inspector for such a selection (PR3; [Decisions.md, K37](Decisions.md#k37)).
+- **Copy on a row** leaves the clipboard empty, and logs why, when Unity cannot read the row (PR4;
+  [Decisions.md, K35](Decisions.md#k35)).
+- **The paging controls** still draw their arrows as text. The cost comes once per domain and no budget reads it (PR6;
+  [Baseline.md](Baseline.md#quetz-against-odin-2026-12-12)).
+- **Catalogs that create and destroy sub-assets** register new ones before they record the array (PR8;
+  [Decisions.md, K27](Decisions.md#k27)).
+
+A note for anyone who runs the tools on 2022.3: on the machine used here that editor sometimes fails to compile Unity's
+built-in shaders at startup (`Couldn't open include file 'HLSLSupport.cginc'`) and then draws its windows magenta. Odin
+and Quetz look the same then, and layout, values and dumps are not affected. Inspect All reports the messages as console
+errors. Restart the editor when a picture is needed.
+
+### Left for a person
+
+- A real right-click on a disabled list header and on a disabled managed reference, on both versions (PR1).

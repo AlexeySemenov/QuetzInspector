@@ -179,12 +179,20 @@ Requires a removal that passed and a clean, idle editor.
 - **The reference audit** is taken again with the same options and compared with the snapshot, level by level.
 - **The code level** comes from a fresh Analyze: every attribute keeps its number of applications, and no Sirenix form is left.
 - **The golden master.** Quetz's dump of the same objects is compared with Odin's by the tolerant compare, scope `gate`
-  (every entry, lists, managed references and inline editors included) and phase 4 by default, with the project's
-  allowlist. `-quetzGmPhase 3` or `2` selects an earlier phase's mode, which leaves the entries with collections out. Where
-  Quetz departs from Odin by design, the records differ until the allowlist names them: an empty array whose instance
-  another member shares, which Odin draws as a reference box (D17 in Decisions.md), a list row whose content is wider
-  than the inspector (D21), a managed reference whose type no longer loads (D18), or a member overridden inside a managed
-  reference of a prefab instance or variant (D25).
+  (every entry, lists, managed references and inline editors included) and phase 6 by default.
+  - Where Quetz departs from Odin by design the records differ. Verify writes the allow rows that follow from the two
+    dumps by itself, to `after/gm-allow-generated.tsv`: a `Header` that Odin draws twice (D13 in Decisions.md), an empty
+    array whose instance another member shares (D17), a managed reference whose type no longer loads (D18), a list row
+    whose content is wider than the inspector (D21), a member overridden inside a managed reference of a prefab (D25), and
+    the entries that Odin's drawing dirtied too (Q28).
+  - The project's own `gm-allow.tsv` holds only what a person decided: any other departure, such as A4, and `QUETZ` rows,
+    whose note must cite a Decisions.md id ([GoldenMaster.md](GoldenMaster.md#tolerant-compare)). Most projects need few
+    rows or none.
+  - In a project with Odin Validator installed, Odin's dump also holds Validator's own boxes: under a
+    `[SerializeReference]` value type, and under a reference that no longer resolves. Quetz draws none, so those records
+    need `QUETZ` rows ([Decisions.md, Q02](Decisions.md#q02)).
+  - `-quetzGmPhase 4`, `3` or `2` selects an earlier phase's mode. 4 still accepts `P6` and `FIX` rows; 3 and 2 leave the
+    entries with collections out.
 - **Inspect All** draws every activated object in both passes: no object dirtied apart from the listed heals, no console
   error, the right editor ([GoldenMaster.md](GoldenMaster.md#inspect-all)). When its only findings are console errors that
   `console-allow.txt` lists, verify passes with a warning that counts them.
@@ -341,8 +349,8 @@ Options:
 - `-quetzForce` makes `rollback` restore files that changed since the transfer.
 - `-quetzNoGoldenMaster` lets `snapshot` take the audit alone.
 - `-quetzNoSnapshot` lets `remove-odin` run without a snapshot.
-- `-quetzGmAllow <tsv>`, `-quetzHeals <tsv>`, `-quetzConsoleAllow <txt>`, `-quetzGmPhase <2|3|4>` configure `verify`; any
-  other phase stops it before it starts (exit 2).
+- `-quetzGmAllow <tsv>`, `-quetzHeals <tsv>`, `-quetzConsoleAllow <txt>`, `-quetzGmPhase <2|3|4|6>` configure `verify`; the
+  phase is 6 when none is given, and any other value stops it before it starts (exit 2).
 - `-quetzAcceptDocs` makes `cleanup` accept the documents that mention Odin as they are.
 - `-quetzOdinTraces` makes `check` run the full trace scan.
 
@@ -416,8 +424,6 @@ the words and paths, not Odin's guids.
 - A file that imports Sirenix both outside and inside an `#if ODIN_*` branch can end up with ambiguous names after the transfer
   (CS0104). The gate catches it as a compile error; Analyze does not warn about it yet.
 - `#if ODIN_*` branches in project code are reported for a person, not removed.
-- The package has no generator for the allowlist rows of D17, D18, D21 and D25: a project with such records writes them
-  into `gm-allow.tsv` by hand, or verifies with `-quetzGmPhase 3`, which leaves every entry with a collection out.
 - The window's dialogs and its long steps are checked on Unity 6000.3 through the command line; the window itself on both
   versions is a check for a person.
 - The Android check compiles the player scripts with the project's Android defines. It is not a build: there is no Gradle,

@@ -33,9 +33,9 @@ What works today:
 - Collections, on top of both:
   - lists and arrays with the `ListDrawerSettings` options of the API: paging, item count, index and element labels, zebra rows
     and `ElementColor`, the title-bar host, custom add and remove functions, drag-reorder, drops onto the list, a
-    `Searchable` filter, and the header menu with `Set Collection Size` and `Clear Collection`; one undo step per
-    operation;
-  - `TableList`;
+    `Searchable` filter, copying an element from its row's menu, and the header menu with `Set Collection Size`,
+    `Paste Element` and `Clear Collection`; one undo step per operation;
+  - `TableList`, with a toggle that draws the table as a list;
   - `[SerializeReference]` fields: the polymorphic header, a searchable type picker, `Change Type`, copies that never
     share a reference id, a box for a type that no longer loads, and Odin's reference box for an aliased value;
   - `InlineEditor` in its Boxed, Foldout and CompletelyHidden modes, drawn by nested Quetz trees, or by the object's own
@@ -50,8 +50,9 @@ What works today:
 - The Odin golden-master dumper, which records what Odin draws, and the Quetz side: a Quetz dump, a tolerant compare
   between the two, and **Inspect All**, which draws every activated object and reports anything drawing must not do
   ([`Documentation~/GoldenMaster.md`](Documentation~/GoldenMaster.md)).
-- The Odin performance baseline and screenshot gallery, which record what Odin's drawing costs and looks like
-  ([`Documentation~/Baseline.md`](Documentation~/Baseline.md)).
+- The performance baseline and screenshot gallery, for Odin and for Quetz, which record what drawing costs and looks like.
+  On four production projects, three on 6000.3 and one on 2022.3, Quetz keeps every budget: no slower than 1.2 times Odin,
+  fewer allocations, and no slower domain reload ([`Documentation~/Baseline.md`](Documentation~/Baseline.md)).
 - The migration wizard, in a window and on the command line ([`Documentation~/Migration.md`](Documentation~/Migration.md)):
   Analyze, a snapshot before (a reference audit and Odin's golden master), the code transfer, the removal of Odin in one
   call, a verify after (the audit compared, Quetz's golden master against Odin's, Inspect All, the classes of `git
@@ -64,8 +65,9 @@ What works today:
 
 What is not there yet:
 
-- `Paste Element` in a list header's menu, and dragging rows between lists.
-- Pixel parity with Odin, and the performance budgets.
+- Dragging rows between lists.
+- Pixel parity of the looks. Layout is compared with Odin's record by record; colours, icons and text placement are checked
+  by eye only, and the light skin has not been compared with Odin's.
 
 ## Install
 

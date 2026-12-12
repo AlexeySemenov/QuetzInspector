@@ -44,6 +44,8 @@ Unity -projectPath <project> -executeMethod PD.QuetzInspector.OdinBridge.OdinBas
 | `-qbTargets "Assets/a.asset;Assets/b.prefab"` | The assets and prefabs to measure or picture. `reference` needs it; `gallery` without it pictures one object per type |
 | `-qbReloads <n>` | How many domain reloads to time. Default 5 |
 | `-qbGalleryLimit <n>` | At most this many objects in a gallery. Default no limit |
+| `-qbTyping <asset path>` | One more target, measured after the named ones: the one whose typing cost is judged (see [Comparing two runs](#comparing-two-runs)). The report's `notes` name it |
+| `-qbIdle <seconds>` | How long to wait before the first target, drawing nothing, so an editor that has just opened can finish its own startup work. `reference` and `sweep` only. Default 0 for Odin and 5 for Quetz; the report's `notes` record it |
 | `-qbOut <path>` | Output file, or folder for a gallery, relative to the project root |
 | `-qbQuit` | Exit when done: 0 when the run finished and its output reached the disk, 1 when it failed, was cancelled or could not be written, 2 when it could not start |
 
@@ -60,6 +62,19 @@ of the same commit gets the next free number.
 |---|---|
 | `reference`, `sweep`, `reloads` | `Baseline/<tool>-<project>-<commit>[-dirty]-<mode>[-n].json`, with a Markdown summary of the same name |
 | `gallery` | `Gallery/<tool>-<project>-<commit>[-dirty][-n]/`, holding one PNG per picture, `manifest.json` and `index.html` |
+
+## Quetz side (assembly `PD.QuetzInspector.Editor`)
+
+`QuetzBaselineTool` measures Quetz in the same scenarios, on the same objects. Its default editors are `QuetzEditor` and
+the two fallback editors. The menu entries, also under **Tools ▸ Quetz ▸ Baseline**, mirror Odin's: **Measure Quetz
+(Selected Assets)**, **Sweep Quetz (Whole Project)**, **Gallery of Quetz (Selected Assets)**, **Gallery of Quetz (One
+Object per Type)** and **Measure Domain Reloads with Quetz**. The command line takes the options above:
+
+```
+Unity -projectPath <project> -executeMethod PD.QuetzInspector.Editor.Diagnostics.QuetzBaseline.RunFromCommandLine -qbMode <mode> [options] [-qbQuit]
+```
+
+A run from the menu does not idle.
 
 ## What is measured
 
@@ -198,6 +213,8 @@ With `-qbQuit` it then exits with 1.
   - The partial report is still written, marked `cancelled`.
 - **Tool settings.** For Odin, persistent context caching and foldout animation are off while the run lasts, exactly as
   for a dump. They are restored first, whatever happens. The values in force before the run are recorded in `settings`.
+  For Quetz, the foldouts the user left open (`Library/QuetzInspector/Expansion.json`) are set aside while the run lasts
+  and come back after it, so a run measures every object as it first opens.
 - **Dirtied objects.** Objects are put back as the golden master does it:
   - an asset is unloaded so it reloads from disk;
   - a prefab or scene object has its dirty flag cleared.
@@ -246,6 +263,19 @@ How the budgets read the report:
 | Typing ≤ 16 ms | `edit.frameMs.median` |
 | Typing into a fully opened inspector ≤ 1.2 × Odin | `editExpanded.frameMs.median`. There is no absolute limit: Odin itself takes up to 112 ms per keystroke in the largest catalogs measured |
 | Domain reload + 30 ms at most | `reloads[].measuredMs` median, Odin run against Quetz run of the same project |
+
+How the cells are judged:
+
+- **The fresh-domain draw** is `firstInDomain` of a run's first target only. For a later target the first trial also
+  carries whatever that target is the first to use, such as a font face, and is information.
+- **Allocations** are compared with the lower of Odin's schema 1 and schema 2 steady values of the same target.
+- **Typing** is judged on one target per project that has an editable number of its own, named with `-qbTyping`. Many
+  catalogs have none.
+- **Each reference set runs twice.** A cell passes on the median of the two runs. A cell whose worse run is above the
+  limit is reported as near.
+- **Quetz's own allocations** are what Quetz's code itself allocates, without Unity's and the project's. They are read in
+  the steady, collapsed view from a `GC.Alloc` call-stack profile, not from the counters of the report, and stay within
+  1 KB and 16 allocations per frame (decided on 2026-12-11). The fully opened view is reported, not judged.
 
 `contentHeight` shows whether two runs drew the same amount. Comparing timings is meaningful only between scenarios of
 similar height. For a first draw it is the height the layout settled at; `firstHeight` is where it started.
@@ -317,6 +347,33 @@ Schema 2 then ran on the probes on both versions, in reference and sweep mode:
   On 2022.3 that held for every probe.
 - A parity fixture gained 20 points of content in its second frame on both versions, with no `[Min]` involved. Its
   first draw summed 2 frames there as well.
+
+## Quetz against Odin (2026-12-12)
+
+Four production projects, three on 6000.3.20f1 and one on 2022.3.62f2, were measured through `QuetzBaselineTool` with the 5 s
+idle, against the Odin baselines of the same projects on the same machine. Every reference set ran twice, the domain
+reloads 2 × 5 times. Other editors were open throughout. Every cell passes in both runs and none is near.
+
+| Budget | Project 1, 6000.3 | Project 2, 6000.3 | Project 3, 6000.3 | Project 4, 2022.3 |
+|---|---|---|---|---|
+| First draw in a fresh domain | 96 ms, 0.45× | 85 ms, 0.39× | 79 ms, 0.35× | 55 ms, 0.26× |
+| First draw, every target | 0.38–0.57× | 0.41–0.54× | 0.40–0.54× | 0.15–0.54× |
+| Steady, collapsed | 0.48–0.79× | 0.40–0.80× | 0.60–0.86× | 0.21–0.70× |
+| Fully expanded | 0.09–0.76× | 0.06–0.26× | 0.17–1.03× | 0.21–0.60× |
+| Typing, fully expanded | 0.16–0.80× | 0.18–0.24× | 0.16–0.87× | 0.19× |
+| Steady allocations | 0.15–0.46× | 0.38–0.45× | 0.32–0.60× | 0.16–0.52× |
+| Typing (limit 16 ms) | 4.15 ms | 1.45 ms | 1.71 ms | 1.46 ms |
+| Domain reload (limit Odin + 30 ms) | −323 ms | −173 ms | −153 ms | −205 ms |
+| Slowest first draw of the sweep (limit 300 ms) | 77 ms of 463 objects | 206 ms of 611 | 112 ms of 97 | 61 ms of 852 |
+| Quetz's own allocations, steady | at most 0.17 KB, 5 | at most 0.17 KB, 5 | at most 0.20 KB, 10 | 0 |
+
+- The one cell above Odin is a catalog of the third project, fully expanded: 1.03×, 1.09× in its worse run.
+- The parity fixtures are reported, not judged: their Odin baseline is older than the fixtures. On 6000.3 the slowest
+  first draw of their sweep is 220 ms, and one fixture allocates 0.63 KB in 29 allocations of Quetz's own.
+- After the review's fixes the first project's reference set ran twice again: all 36 cells pass, with the same steady
+  allocations.
+- On 6000.3 under Windows the first paged list drawn in a domain costs 33 to 38 ms once: the paging arrows are not in the
+  editor's font, and Unity loads two fallback faces for them ([Spikes.md](Spikes.md#editor-facts-the-parity-round-rests-on), PR6).
 
 Not yet validated:
 

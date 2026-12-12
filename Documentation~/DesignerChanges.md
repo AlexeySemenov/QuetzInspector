@@ -30,6 +30,9 @@ screenshot.
 - **Context menus are shorter.** The quaternion draw modes and presets, *Customize Type*, *Resolve type conflict* and
   *Open in new inspector* are gone (D7).
 - **The Odin Localization Editor window is gone.** Use Unity's Localization Tables window.
+- **Odin Validator's messages are gone** (only for a project that had it). Quetz draws the messages of the inspector
+  attributes, but not Validator's own, such as the error under a reference to a deleted asset. Such a field reads
+  `Missing`.
 
 ### Editing values
 
@@ -41,10 +44,12 @@ screenshot.
   the value itself changed (A3).
 - **Several objects selected:** validation shows the message of the first object that fails, checked on every object
   (D5); toggle buttons of an enum show Unity's mixed state (D10); a custom add function runs once per object on that
-  object's own list (D9).
+  object's own list, also when it adds the entry itself (D9, D28).
 
 ### Lists and references
 
+- To copy an element, right-click its row and choose *Copy*, then right-click the list's header and choose *Paste
+  Element*. It adds the copy at the end.
 - Dropping an asset on a list header always appends it at the end (D3).
 - A row cannot be dragged from one list into another (D19).
 - A managed-reference foldout stays clickable when the field is disabled (D4).
@@ -58,8 +63,8 @@ screenshot.
 - A list row whose content is wider than the inspector stays inside the inspector instead of running past its edge (D21).
 - Lists whose add and remove buttons run the project's own code (catalogs that create and delete their entries
   themselves): Undo does not undo such an add or remove, because the project code owns it (D22). These lists refuse
-  dropped assets, *Clear Collection* removes the entries one by one through the project code, and their rows have no
-  *Duplicate* or *Delete Array Element* items (D23).
+  dropped assets and *Paste Element*, *Clear Collection* removes the entries one by one through the project code, and
+  their rows have no *Duplicate* or *Delete Array Element* items (D23).
 - A table whose elements are plain objects, texts or numbers shows each value in its row; Odin left those rows empty
   (D24).
 - In prefab instances and variants, a field inside a `[SerializeReference]` object that you changed shows bold, with the
@@ -71,6 +76,7 @@ screenshot.
 - `HorizontalGroup` margins are ignored (D14); no project sets them.
 - `MinMaxSlider` is Unity's slider: dragging the bar between the thumbs moves both (D15).
 - An inline property over a multi-column row stays inside the inspector instead of running past its edge (D16).
+- A few blocks sit 1 to 3 px away from where Odin put them (D26).
 - A rarely seen case: on a field with both a Unity decorator and a Unity attribute drawer, Quetz's messages sit above the
   header (A6).
 
