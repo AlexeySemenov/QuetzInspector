@@ -198,8 +198,8 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
         /// <summary>
         /// The list fields as Odin records them: target 0's count (-1 for null), the settings-derived fields (ListSettings), and expanded per
-        /// Decisions.md, L23: a list without a row shared by every target (empty, or a length conflict with an empty target) is recorded open,
-        /// a null list and such a table closed.
+        /// Decisions.md, L23: a list without a row shared by every target (empty, or a length conflict with an empty target) is recorded open
+        /// when it was drawn, a null list, a hidden one and such a table closed.
         /// </summary>
         private static void DescribeList(QuetzProperty node, object value, GoldenMasterProperty record)
         {
@@ -232,7 +232,9 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             }
             else if (shared == 0)
             {
-                record.expanded = !settings.IsTable;
+                // An empty list is open once its drawer ran; one a ShowIf or HideIf kept from drawing Odin records closed, as a hidden
+                // null list above.
+                record.expanded = !settings.IsTable && state.Visible;
             }
         }
 
@@ -372,13 +374,29 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             // default's or a fresh managed reference's field), never nullReference.
             if (type != null && !type.IsValueType && type != typeof(string) && type != typeof(AnimationCurve) && type != typeof(Gradient))
             {
-                if (value == null || (value is Object unityObject && unityObject == null))
+                if (IsNullReference(node, value))
                 {
                     return "nullReference";
                 }
             }
 
             return "none";
+        }
+
+        /// <summary>
+        /// An object reference is null as its SerializedProperty reads it. The C# field can still hold the wrapper of an asset the dump
+        /// unloaded to put back what an earlier target's drawing healed (Decisions.md Q28, GoldenMasterDirtySnapshot): that wrapper compares
+        /// null while the reference resolves. Only a node without a SerializedProperty (a reflected member) reads its C# value.
+        /// </summary>
+        private static bool IsNullReference(QuetzProperty node, object value)
+        {
+            SerializedProperty property = node.SerializedProperty;
+            if (property != null && property.propertyType == SerializedPropertyType.ObjectReference)
+            {
+                return property.objectReferenceValue == null;
+            }
+
+            return value == null || (value is Object unityObject && unityObject == null);
         }
 
         private static object ReadValue(QuetzProperty node, out string text)

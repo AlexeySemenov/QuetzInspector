@@ -29,6 +29,12 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         public int ReloadCount = 5;
         public int GalleryLimit;
 
+        /// <summary>Seconds of editor updates a reference or sweep run waits, drawing nothing, before its first target.</summary>
+        public float IdleSeconds;
+
+        /// <summary>The asset whose edit scenario is the lane's typing measurement; a reference run measures it after the named targets.</summary>
+        public string TypingTarget;
+
         public void Describe(BaselineParameters parameters)
         {
             parameters.firstDrawTrials = FirstDrawTrials;
@@ -127,6 +133,11 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 else if (options.Mode == BaselineOptions.Sweep)
                 {
                     total = plan.AssetTargets.Count;
+                    foreach (GoldenMasterFrame frame in Idle())
+                    {
+                        yield return frame;
+                    }
+
                     foreach (GoldenMasterTarget target in plan.AssetTargets)
                     {
                         if (GoldenMasterHost.IsCancelRequested)
@@ -144,6 +155,16 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 {
                     List<GoldenMasterTarget> targets = ReferenceTargets(plan, options.Scope, report.notes);
                     total = targets.Count;
+                    if (!string.IsNullOrEmpty(options.TypingTarget))
+                    {
+                        report.notes.Add($"Typing target: '{options.TypingTarget}'; its edit scenario is the typing measurement.");
+                    }
+
+                    foreach (GoldenMasterFrame frame in Idle())
+                    {
+                        yield return frame;
+                    }
+
                     foreach (GoldenMasterTarget target in targets)
                     {
                         if (GoldenMasterHost.IsCancelRequested)
@@ -315,6 +336,30 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
                 report.targets.Add(result);
             }
+        }
+
+        /// <summary>
+        /// Editor updates with nothing drawn until <see cref="BaselineOptions.IdleSeconds"/> passed: a freshly opened editor's startup work
+        /// settles before the first target instead of landing on it.
+        /// </summary>
+        private IEnumerable<GoldenMasterFrame> Idle()
+        {
+            if (options.IdleSeconds <= 0f)
+            {
+                yield break;
+            }
+
+            GoldenMasterHost.ReportProgress("Waiting for the editor to settle", 0.02f);
+            double until = EditorApplication.timeSinceStartup + options.IdleSeconds;
+            int updates = 0;
+            while (EditorApplication.timeSinceStartup < until && !GoldenMasterHost.IsCancelRequested)
+            {
+                updates++;
+                yield return null;
+            }
+
+            report.notes.Add($"Waited {options.IdleSeconds.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)} s ({updates} editor updates) " +
+                "before the first target, drawing nothing.");
         }
 
         private static BaselineScenario Scenario(BaselineTarget result, string name, string path)

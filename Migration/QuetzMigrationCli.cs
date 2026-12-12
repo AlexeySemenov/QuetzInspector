@@ -110,7 +110,7 @@ namespace PD.QuetzInspector.Migration
             }
 
             StepOutcome refused = StepOutcome.Refuse(VerifyStep.StepName,
-                $"Verify could not start: unknown {PhaseArgument} \"{GoldenMasterEnvironment.GetCommandLineValue(PhaseArgument)}\"; use 2, 3 or 4.", null);
+                $"Verify could not start: unknown {PhaseArgument} \"{GoldenMasterEnvironment.GetCommandLineValue(PhaseArgument)}\"; use 2, 3, 4 or 6.", null);
             refused.ExitCode = ExitCouldNotStart;
             return refused;
         }
@@ -132,7 +132,7 @@ namespace PD.QuetzInspector.Migration
                 return options;
             }
 
-            if (phase.Length != 1 || phase[0] < '2' || phase[0] > '4')
+            if (!GoldenMasterDiffOptions.IsPhase(phase))
             {
                 return null;
             }

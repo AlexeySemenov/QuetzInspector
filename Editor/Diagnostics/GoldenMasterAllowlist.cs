@@ -29,16 +29,25 @@ namespace PD.QuetzInspector.Editor.Diagnostics
     /// </summary>
     internal sealed class GoldenMasterAllowlist
     {
-        private static readonly Regex ReasonPattern = new Regex("^(A[1-6]|D([1-9]|1[0-9]|2[0-5])|Q[0-9]{2}|P3|P4|P6|QUETZ|FIX)$", RegexOptions.CultureInvariant);
+        private static readonly Regex ReasonPattern = new Regex("^(A[1-6]|D([1-9]|1[0-9]|2[0-8])|Q[0-9]{2}|P3|P4|P6|QUETZ|FIX)$", RegexOptions.CultureInvariant);
+
+        // A Decisions.md id inside a QUETZ row's note: a departure (A, D), a rule (K, L), an answer (Q) or an Odin observation (O).
+        private static readonly Regex DecisionIdPattern = new Regex("(?<![A-Za-z0-9])(A[1-6]|D[1-9][0-9]?|K[1-9][0-9]?|L[1-9][0-9]?|Q[1-9][0-9]?|O[1-9])(?![0-9])",
+            RegexOptions.CultureInvariant);
+
+        private const string PrefabOverrideReason = "D25";
+        private const string PrefabOverrideField = "prefabOverride";
 
         private int phase = GoldenMasterDiffOptions.DefaultPhase;
+        private int lineCount;
 
         public readonly List<GoldenMasterAllowRule> Rules = new List<GoldenMasterAllowRule>();
         public readonly List<string> Errors = new List<string>();
 
         /// <summary>
         /// An empty allowlist for a null or empty path; otherwise the parsed file, with every bad line in <see cref="Errors"/>. From phase 3 on
-        /// a P3 row is an error, and from phase 4 on a P4 row: nothing is left for a later phase to draw.
+        /// a P3 row is an error, and from phase 4 on a P4 row: nothing is left for a later phase to draw. From phase 6 on a P6 or FIX row is
+        /// an error too, and a QUETZ row's note must cite the Decisions.md id that accepts the difference.
         /// </summary>
         public static GoldenMasterAllowlist Load(string path, int phase)
         {
@@ -65,11 +74,29 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 allowlist.Parse(lines[i], i + 1);
             }
 
+            allowlist.lineCount = lines.Length;
             return allowlist;
         }
 
-        /// <summary>The first rule that accepts the difference, its hit counted; null when none does. A null pass matches every rule's pass.</summary>
-        public GoldenMasterAllowRule Match(string entryKey, string entryType, string passName, string path, string field)
+        /// <summary>
+        /// Adds rows after the file's own (GoldenMasterAllowGenerator's), numbered on from the file's last line, with the same checks; a bad
+        /// row goes to <see cref="Errors"/>.
+        /// </summary>
+        public void Append(IEnumerable<string> lines)
+        {
+            foreach (string line in lines)
+            {
+                lineCount++;
+                Parse(line, lineCount);
+            }
+        }
+
+        /// <summary>
+        /// The first rule that accepts the difference, its hit counted; null when none does. A null pass matches every rule's pass. A D25 row
+        /// accepts an override flag that Quetz adds (Odin false, Quetz true), never one that it lost.
+        /// </summary>
+        public GoldenMasterAllowRule Match(string entryKey, string entryType, string passName, string path, string field, string odinValue = null,
+            string quetzValue = null)
         {
             foreach (GoldenMasterAllowRule rule in Rules)
             {
@@ -84,6 +111,11 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 }
 
                 if (!rule.PathPattern.IsMatch(path ?? string.Empty))
+                {
+                    continue;
+                }
+
+                if (rule.Reason == PrefabOverrideReason && field == PrefabOverrideField && (odinValue != "false" || quetzValue != "true"))
                 {
                     continue;
                 }
@@ -188,6 +220,18 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             if (reason == "P4" && phase >= 4)
             {
                 Errors.Add($"line {lineText}: no P4 rows from Phase 4 on");
+                return;
+            }
+
+            if ((reason == "P6" || reason == "FIX") && phase >= 6)
+            {
+                Errors.Add($"line {lineText}: no {reason} rows from Phase 6 on");
+                return;
+            }
+
+            if (reason == "QUETZ" && phase >= 6 && !DecisionIdPattern.IsMatch(Part(parts, 5)))
+            {
+                Errors.Add($"line {lineText}: a QUETZ row must cite a Decisions.md id from Phase 6 on");
                 return;
             }
 

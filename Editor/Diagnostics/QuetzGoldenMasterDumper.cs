@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using PD.QuetzInspector.Editor.Activation;
 using UnityEditor;
 using UnityEngine;
@@ -46,8 +47,9 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
         /// <summary>
         /// <c>Unity -projectPath &lt;p&gt; -executeMethod PD.QuetzInspector.Editor.Diagnostics.QuetzGoldenMasterDumper.RunFromCommandLine
-        /// [-gmOut &lt;file&gt;] [-gmNoTypeDefaults] [-gmScope "&lt;asset path or folder&gt;;&lt;...&gt;"] [-gmQuit]</c>. Needs an interactive editor,
-        /// not -batchmode, because rects come from real repaints. Exit codes with -gmQuit: 0 written, 1 failed or cancelled, 2 could not start.
+        /// [-gmOut &lt;file&gt;] [-gmNoTypeDefaults] [-gmScope "&lt;asset path or folder&gt;;&lt;...&gt;"] [-gmPage &lt;n&gt;] [-gmQuit]</c>. Needs an
+        /// interactive editor, not -batchmode, because rects come from real repaints. -gmPage draws every paged list on page n (1-based, clamped
+        /// to each list's pages) instead of page 1. Exit codes with -gmQuit: 0 written, 1 failed or cancelled, 2 could not start.
         /// </summary>
         public static void RunFromCommandLine()
         {
@@ -60,6 +62,8 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             }
 
             bool includeTypeDefaults = !GoldenMasterEnvironment.HasCommandLineFlag("-gmNoTypeDefaults");
+            string page = GoldenMasterEnvironment.GetCommandLineValue("-gmPage");
+            QuetzDrawPass.ListPage = int.TryParse(page, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number) && number > 1 ? number - 1 : 0;
             Start(ParseScope(GoldenMasterEnvironment.GetCommandLineValue("-gmScope")), includeTypeDefaults, GoldenMasterEnvironment.GetCommandLineValue("-gmOut"), quit);
         }
 

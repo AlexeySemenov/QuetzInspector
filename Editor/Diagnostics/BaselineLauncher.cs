@@ -21,10 +21,12 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
         /// <summary>
         /// <c>Unity -projectPath &lt;p&gt; -executeMethod &lt;tool entry&gt; -qbMode reference|sweep|gallery|reloads [-qbTargets "a;b"]
-        /// [-qbReloads n] [-qbGalleryLimit n] [-qbOut &lt;path&gt;] [-qbQuit]</c>. Needs an interactive editor, not -batchmode.
+        /// [-qbTyping &lt;asset path&gt;] [-qbIdle &lt;seconds&gt;] [-qbReloads n] [-qbGalleryLimit n] [-qbOut &lt;path&gt;] [-qbQuit]</c>. Needs an
+        /// interactive editor, not -batchmode. A reference run measures the typing target after the named targets; a reference or sweep run
+        /// waits the idle seconds, drawing nothing, before its first target (<paramref name="defaultIdleSeconds"/> without -qbIdle).
         /// Exit codes with -qbQuit: 0 written, 1 failed or cancelled, 2 could not start.
         /// </summary>
-        public static void RunFromCommandLine(BaselineTool tool)
+        public static void RunFromCommandLine(BaselineTool tool, float defaultIdleSeconds = 0f)
         {
             bool quit = GoldenMasterEnvironment.HasCommandLineFlag("-qbQuit");
             if (Application.isBatchMode)
@@ -42,6 +44,9 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
             options.ReloadCount = ReadCount("-qbReloads", options.ReloadCount);
             options.GalleryLimit = ReadCount("-qbGalleryLimit", options.GalleryLimit);
+            options.IdleSeconds = ReadSeconds("-qbIdle", defaultIdleSeconds);
+            List<string> typing = SplitPaths(GoldenMasterEnvironment.GetCommandLineValue("-qbTyping"));
+            options.TypingTarget = typing != null ? typing[0] : null;
             Start(tool, options, GoldenMasterEnvironment.GetCommandLineValue("-qbOut"), quit);
         }
 
@@ -52,6 +57,18 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 Debug.LogError($"[Quetz] Unknown baseline mode '{options.Mode}'; use reference, sweep, gallery or reloads.");
                 ExitIf(quitWhenDone, 2);
                 return;
+            }
+
+            if (options.Mode == BaselineOptions.Reference && !string.IsNullOrEmpty(options.TypingTarget))
+            {
+                // The typing target is measured last, so it never takes the first target's fresh domain.
+                List<string> named = options.Scope != null ? new List<string>(options.Scope) : new List<string>();
+                if (!named.Contains(options.TypingTarget))
+                {
+                    named.Add(options.TypingTarget);
+                }
+
+                options.Scope = named;
             }
 
             if (options.Mode == BaselineOptions.Reference && (options.Scope == null || options.Scope.Count == 0))
@@ -172,6 +189,14 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         {
             string value = GoldenMasterEnvironment.GetCommandLineValue(name);
             return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed) && parsed > 0 ? parsed : fallback;
+        }
+
+        private static float ReadSeconds(string name, float fallback)
+        {
+            string value = GoldenMasterEnvironment.GetCommandLineValue(name);
+            return float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float parsed) && parsed >= 0f && !float.IsInfinity(parsed)
+                ? parsed
+                : fallback;
         }
 
         private static void ExitIf(bool quit, int code)

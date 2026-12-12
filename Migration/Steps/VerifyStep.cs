@@ -16,7 +16,10 @@ namespace PD.QuetzInspector.Migration.Steps
     /// <summary>Options of the verify step.</summary>
     internal sealed class VerifyOptions
     {
-        /// <summary>The project's golden-master allowlist; default Library/QuetzInspector/Migration/gm-allow.tsv when it exists.</summary>
+        /// <summary>
+        /// The project's golden-master allowlist, the rows a person decided; default Library/QuetzInspector/Migration/gm-allow.tsv when it
+        /// exists. The compare adds the rows it generates from the two dumps (after/gm-allow-generated.tsv).
+        /// </summary>
         public string AllowPath;
 
         /// <summary>The expected heals for Inspect All; default Library/QuetzInspector/Migration/heals.tsv when it exists.</summary>
@@ -29,8 +32,9 @@ namespace PD.QuetzInspector.Migration.Steps
         public string ConsoleAllowPath;
 
         /// <summary>
-        /// The compare's phase: by default the compare's own, 4, which gates lists, managed references and inline editors too; 2 and 3 are
-        /// the earlier phases' modes, which leave entries with collections out of the gate.
+        /// The compare's phase: by default the compare's own (GoldenMasterDiffOptions.DefaultPhase, 6), which gates lists, managed references
+        /// and inline editors too and refuses P6 and FIX allowlist rows; 4 keeps those rows; 2 and 3 are the earlier phases' modes, which
+        /// leave entries with collections out of the gate.
         /// </summary>
         public int GoldenMasterPhase = GoldenMasterDiffOptions.DefaultPhase;
 
@@ -50,6 +54,7 @@ namespace PD.QuetzInspector.Migration.Steps
         public const string AuditFile = AfterFolder + "/audit.json.gz";
         public const string QuetzDumpFile = AfterFolder + "/quetz-gm.jsonl.gz";
         public const string DiffStem = AfterFolder + "/gm-diff";
+        public const string GeneratedAllowFile = AfterFolder + "/gm-allow-generated.tsv";
         public const string InspectAllStem = AfterFolder + "/inspectall";
         public const string DefaultAllowFile = MigrationPaths.LibraryFolder + "/gm-allow.tsv";
         public const string DefaultHealsFile = MigrationPaths.LibraryFolder + "/heals.tsv";
@@ -244,12 +249,16 @@ namespace PD.QuetzInspector.Migration.Steps
                 allow = DefaultAllowFile;
             }
 
+            // The rows of the departures the dumps themselves show (Q28, D13, D17, D18, D21, D25) are generated beside the project's own
+            // allowlist, so gm-allow.tsv holds only what a person decided.
             GoldenMasterDiffOptions diff = new GoldenMasterDiffOptions
             {
                 OdinPath = MigrationPaths.ToAbsolute(root, state.snapshot.odinDumpPath),
                 QuetzPath = MigrationPaths.ToAbsolute(root, QuetzDumpFile),
                 Scope = GoldenMasterDiffOptions.ScopeGate,
                 AllowPath = string.IsNullOrEmpty(allow) ? null : MigrationPaths.ToAbsolute(root, allow),
+                GenerateAllow = true,
+                GeneratedAllowPath = MigrationPaths.ToAbsolute(root, GeneratedAllowFile),
                 ReportStem = MigrationPaths.ToAbsolute(root, DiffStem)
             };
 
@@ -495,7 +504,8 @@ namespace PD.QuetzInspector.Migration.Steps
             md.Heading(1, "Quetz migration: verify after");
             md.Bullet($"Verdict: **{record.status}** at `{TransferFiles.Short(record.head)}`");
             md.Bullet($"Reference audit: **{(record.auditEqual ? "equal" : "differs")}** ({record.auditSummary}); before `{state.snapshot.auditPath}`, after `{record.auditPath}`");
-            md.Bullet($"Golden master: {record.goldenMasterStatus} ({GoldenMasterScope(record.goldenMasterPhase)}); diff `{record.diffReportPath}`");
+            md.Bullet($"Golden master: {record.goldenMasterStatus} ({GoldenMasterScope(record.goldenMasterPhase)}); diff `{record.diffReportPath}`" +
+                (string.IsNullOrEmpty(record.diffReportPath) ? string.Empty : $"; generated allow rows `{GeneratedAllowFile}`"));
             md.Bullet($"Inspect All: {record.inspectAllStatus}; report `{record.inspectAllReportPath}`");
             md.Bullet($"Unexpected changes in git status: {StepMarkdown.Number(record.unexpectedChanges.Count)}");
             md.Blank();

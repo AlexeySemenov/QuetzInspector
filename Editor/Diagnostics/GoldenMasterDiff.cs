@@ -16,7 +16,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         public const string ScopeGate = "gate";
         public const string ScopeFixtures = "fixtures";
         public const string ScopeAll = "all";
-        public const int DefaultPhase = 4;
+        public const int DefaultPhase = 6;
 
         public string OdinPath;
         public string QuetzPath;
@@ -27,14 +27,31 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         public bool ModelOnly;
 
         /// <summary>
-        /// 4: collections compared too, in every scope, with the collection counts and per-target fields; 3: every drawer compared, entries
-        /// with a collection out of the gate scope and compared at depth 0 in the fixtures scope; 2: the Phase 2 switch and subtree
-        /// exemptions. 2 and 3 are kept for regression runs against their own numbers.
+        /// 6: as 4, and an allowlist may hold no P6 or FIX row, a QUETZ row cites a Decisions.md id, and <c>expanded</c> is compared on a
+        /// collection record without child records too (GoldenMaster.md, Tolerant compare); 4: collections compared too, in every scope, with the
+        /// collection counts and per-target fields; 3: every drawer compared, entries with a collection out of the gate scope and compared at
+        /// depth 0 in the fixtures scope; 2: the Phase 2 switch and subtree exemptions. 6 is the default; 2 to 4 are kept for regression runs
+        /// against their own numbers.
         /// </summary>
         public int Phase = DefaultPhase;
 
         /// <summary>The expected-text oracle of the recorded messages; none when null or empty.</summary>
         public string MessagesPath;
+
+        /// <summary>
+        /// Adds, after the allowlist's own rows, the rows GoldenMasterAllowGenerator derives from the two dumps (Q28, D13, D17, D18, D21,
+        /// D25), so the allowlist holds only what a person decided.
+        /// </summary>
+        public bool GenerateAllow;
+
+        /// <summary>Where the generated rows are written as an allowlist file; not written when null or empty.</summary>
+        public string GeneratedAllowPath;
+
+        /// <summary>True for a phase the compare knows: 2, 3, 4 or 6, written as one digit.</summary>
+        public static bool IsPhase(string phase)
+        {
+            return phase == "2" || phase == "3" || phase == "4" || phase == "6";
+        }
     }
 
     /// <summary>
@@ -77,9 +94,9 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
         /// <summary>
         /// <c>Unity [-batchmode -nographics] -projectPath &lt;p&gt; -executeMethod PD.QuetzInspector.Editor.Diagnostics.GoldenMasterDiff.RunFromCommandLine
-        /// -gmOdin &lt;file&gt; -gmQuetz &lt;file&gt; [-gmScope gate|fixtures|all] [-gmPhase 2|3|4] [-gmAllow &lt;tsv&gt;] [-gmExpect &lt;txt&gt;]
-        /// [-gmMessages &lt;tsv&gt;] [-gmReport &lt;stem&gt;] [-gmModelOnly] [-gmQuit]</c>. Relative paths are taken from the project root. Exit codes with
-        /// -gmQuit: 0 pass, 1 fail, 2 could not start.
+        /// -gmOdin &lt;file&gt; -gmQuetz &lt;file&gt; [-gmScope gate|fixtures|all] [-gmPhase 2|3|4|6] [-gmAllow &lt;tsv&gt;] [-gmExpect &lt;txt&gt;]
+        /// [-gmMessages &lt;tsv&gt;] [-gmReport &lt;stem&gt;] [-gmModelOnly] [-gmGenerateAllow [-gmGeneratedAllowOut &lt;tsv&gt;]] [-gmQuit]</c>. Relative paths
+        /// are taken from the project root. Exit codes with -gmQuit: 0 pass, 1 fail, 2 could not start.
         /// </summary>
         public static void RunFromCommandLine()
         {
@@ -93,13 +110,15 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 ExpectPath = GoldenMasterEnvironment.GetCommandLineValue("-gmExpect"),
                 ReportStem = GoldenMasterEnvironment.GetCommandLineValue("-gmReport"),
                 ModelOnly = GoldenMasterEnvironment.HasCommandLineFlag("-gmModelOnly"),
-                MessagesPath = GoldenMasterEnvironment.GetCommandLineValue("-gmMessages")
+                MessagesPath = GoldenMasterEnvironment.GetCommandLineValue("-gmMessages"),
+                GenerateAllow = GoldenMasterEnvironment.HasCommandLineFlag("-gmGenerateAllow"),
+                GeneratedAllowPath = GoldenMasterEnvironment.GetCommandLineValue("-gmGeneratedAllowOut")
             };
             string phase = GoldenMasterEnvironment.GetCommandLineValue("-gmPhase");
             int code;
-            if (phase != null && phase != "2" && phase != "3" && phase != "4")
+            if (phase != null && !GoldenMasterDiffOptions.IsPhase(phase))
             {
-                Debug.LogError($"[Quetz] Unknown compare phase '{phase}'; use 2, 3 or 4.");
+                Debug.LogError($"[Quetz] Unknown compare phase '{phase}'; use 2, 3, 4 or 6.");
                 code = 2;
             }
             else
@@ -149,6 +168,11 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 return 2;
             }
 
+            if (options.GenerateAllow && !AppendGeneratedRows(options, odin, quetz, allowlist))
+            {
+                return 2;
+            }
+
             GoldenMasterMessageOracle oracle = null;
             if (!string.IsNullOrEmpty(options.MessagesPath))
             {
@@ -192,6 +216,51 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
             Debug.LogWarning(message);
             return 1;
+        }
+
+        // Adds GoldenMasterAllowGenerator's rows to the allowlist and writes them when asked; false (logged) when a row or the file fails.
+        private static bool AppendGeneratedRows(GoldenMasterDiffOptions options, GoldenMasterDump odin, GoldenMasterDump quetz, GoldenMasterAllowlist allowlist)
+        {
+            List<string> rows = GoldenMasterAllowGenerator.Generate(odin.Header, odin.InOrder(), quetz.InOrder(), options.Scope);
+            allowlist.Append(rows);
+            if (allowlist.Errors.Count > 0)
+            {
+                Debug.LogError("[Quetz] The generated allow rows have errors: " + string.Join("; ", allowlist.Errors));
+                return false;
+            }
+
+            if (string.IsNullOrEmpty(options.GeneratedAllowPath))
+            {
+                return true;
+            }
+
+            string path = GoldenMasterEnvironment.ResolveOutputPath(options.GeneratedAllowPath);
+            StringBuilder text = new StringBuilder();
+            text.Append("# Allow rows the compare generated from the reference dump and the Quetz dump (scope ").Append(options.Scope).Append("): ")
+                .Append(rows.Count.ToString(CultureInfo.InvariantCulture)).Append(" rows. Regenerated on every compare; do not edit.\n");
+            foreach (string row in rows)
+            {
+                text.Append(row).Append('\n');
+            }
+
+            try
+            {
+                string folder = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(folder))
+                {
+                    Directory.CreateDirectory(folder);
+                }
+
+                File.WriteAllText(path, text.ToString(), new UTF8Encoding(false));
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException || exception is ArgumentException ||
+                exception is NotSupportedException)
+            {
+                Debug.LogError($"[Quetz] The compare could not write the generated allow rows {path}: {exception.Message}");
+                return false;
+            }
+
+            return true;
         }
 
         private static string DumpStem(string path)
@@ -243,6 +312,18 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 }
 
                 return dump;
+            }
+
+            /// <summary>The entries in file order (a repeated key once, at its first place, holding its last record).</summary>
+            public List<GoldenMasterEntry> InOrder()
+            {
+                List<GoldenMasterEntry> entries = new List<GoldenMasterEntry>(Order.Count);
+                foreach (string key in Order)
+                {
+                    entries.Add(Entries[key]);
+                }
+
+                return entries;
             }
 
             private void Add(string line)
@@ -936,7 +1017,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 string odinValue, string quetzValue)
             {
                 GoldenMasterDifference difference = Difference(pass, path, field, odinValue, quetzValue);
-                GoldenMasterAllowRule rule = allowlist.Match(result.Key, result.Type, pass, path, field);
+                GoldenMasterAllowRule rule = allowlist.Match(result.Key, result.Type, pass, path, field, odinValue, quetzValue);
                 if (rule != null)
                 {
                     difference.Reason = rule.Reason;
@@ -1130,8 +1211,15 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                     {
                         if (field == "expanded" && !odinChildren.ContainsKey(path) && !quetzChildren.ContainsKey(path))
                         {
-                            GoldenMasterDiffReport.Count(owner.report.RuleCounts, GoldenMasterDiffRules.RuleExpandedWithoutChildren);
-                            continue;
+                            // From phase 6 a collection's own expanded rule (Decisions.md, L23, L24) is compared without child records too;
+                            // other records keep the skip: Odin's forced pass marks every Unity-drawn field open, a state nothing shows.
+                            if (owner.options.Phase < 6 || !GoldenMasterDiffRules.IsCollectionKind(a.kind))
+                            {
+                                GoldenMasterDiffReport.Count(owner.report.RuleCounts, GoldenMasterDiffRules.RuleExpandedWithoutChildren);
+                                continue;
+                            }
+
+                            GoldenMasterDiffReport.Count(owner.report.RuleCounts, GoldenMasterDiffRules.RuleExpandedComparedWithoutChildren);
                         }
 
                         if (field == "label" && a.kind == GoldenMasterKinds.Group)

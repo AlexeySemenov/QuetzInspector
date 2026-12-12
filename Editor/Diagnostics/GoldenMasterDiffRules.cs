@@ -29,6 +29,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
         public const string RuleEditorMapping = "editorType mapping";
         public const string RuleExpandedWithoutChildren = "expanded without child records";
+        public const string RuleExpandedComparedWithoutChildren = "expanded compared without child records";
         public const string RuleGroupLabel = "group label";
         public const string RuleButtonGroupShowInInspector = "ButtonGroup implied ShowInInspector";
         public const string RuleListMenus = "P4 list menu roles";
@@ -48,8 +49,9 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             "valueState", "prefabOverride", "expanded", "listCount", "targetCounts", "targetManagedTypes"
         };
 
-        // Odin's list menu items that Quetz does not offer (D7, D20) or builds later (Paste Element, Phase 6), compared without a trailing
-        // " (disabled)". "Change Type" is dropped only on a list header: an SR list's own header offers it in Odin (D20), a row does not.
+        // Odin's list menu items that Quetz does not offer (D7, D20), and Paste Element, which depends on clipboard state that neither dumper
+        // fixes; compared without a trailing " (disabled)". "Change Type" is dropped only on a list header: an SR list's own header offers it
+        // in Odin (D20), a row does not.
         private static readonly HashSet<string> DroppedListMenuItems = new HashSet<string>(StringComparer.Ordinal)
         {
             "Customize Type", "Open in new inspector", "Paste Element", "Normalize", "Zero", "One", "Right", "Left", "Up", "Down", "Forward", "Back"
@@ -469,10 +471,12 @@ namespace PD.QuetzInspector.Editor.Diagnostics
 
         private static HashSet<string> CreateAllowFields()
         {
+            // A row may name one geometry field (x, y, width, height) as well as all four ("geometry"): a departure that moves a record
+            // horizontally only allows x and width (GoldenMaster.md, Tolerant compare).
             HashSet<string> fields = new HashSet<string>(PhaseFourModelFields)
             {
                 "attributes", "geometry", "missing", "extra", "entry", "dirtied", "*", "editorType", "error", "targetCount", "kind", "type",
-                "contextMenus", "census"
+                "contextMenus", "census", "x", "y", "width", "height"
             };
             return fields;
         }

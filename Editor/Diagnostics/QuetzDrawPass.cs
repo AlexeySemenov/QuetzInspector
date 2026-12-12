@@ -24,6 +24,12 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         private readonly List<QuetzProperty> opened = new List<QuetzProperty>();
         private SerializedObject serializedObject;
 
+        /// <summary>
+        /// The zero-based page every paged list of a new pass shows (ListUiState.DefaultPage, clamped by each list): 0, or a later page for a
+        /// golden-master dump of later pages (Decisions.md, K34). Set by the dumper's command line for that dump only.
+        /// </summary>
+        public static int ListPage { get; set; }
+
         public QuetzDrawPass(Object[] objects, bool expandAll)
         {
             this.objects = objects;
@@ -53,6 +59,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             serializedObject = new SerializedObject(objects);
             Overlay = new ExpansionOverlay();
             Tree = new QuetzPropertyTree(serializedObject, Overlay);
+            Tree.ListUi.DefaultPage = ListPage;
             QuetzPropertyTree tree = Tree;
             GoldenMasterFrame frame = new GoldenMasterFrame { Draw = () => tree.Draw() };
             long previousSignature = 0;

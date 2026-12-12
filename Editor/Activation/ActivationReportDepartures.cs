@@ -46,7 +46,8 @@ namespace PD.QuetzInspector.Editor.Activation
         // names the attribute whose drawing departs from Odin and, where the document narrows it, the condition. Departures that no
         // attribute selects are not listed per member: A2 and A4 (every object field), D3 and D19 (every list), D6 (types with only a UI
         // Toolkit drawer), D7 and D20's vector presets (context menus), D11 (every LayerMask), D17 (an empty array whose instance another
-        // member shares: a value) and D21 (a row whose content is wider than the inspector: a layout). A6 is decided in Collect.
+        // member shares: a value), D21 (a row whose content is wider than the inspector: a layout) and D26 (residuals of 1 to 3 px: a
+        // layout). A6 is decided in Collect.
         private static readonly Rule[] rules =
         {
             new Rule(typeof(ShowIfAttribute), "ShowIf", (attribute, facts) => ((ShowIfAttribute)attribute).Animate, "A1"),
@@ -78,7 +79,7 @@ namespace PD.QuetzInspector.Editor.Activation
             new Rule(typeof(SerializeReference), "SerializeReference on a list",
                 (attribute, facts) => facts.IsCollection && HoldsManagedReference(facts), "D20"),
             new Rule(typeof(ListDrawerSettingsAttribute), "void CustomAddFunction",
-                (attribute, facts) => AddFunctionReturns((ListDrawerSettingsAttribute)attribute, facts) == false, "D22", "D23"),
+                (attribute, facts) => AddFunctionReturns((ListDrawerSettingsAttribute)attribute, facts) == false, "D22", "D23", "D28"),
             new Rule(typeof(ListDrawerSettingsAttribute), "CustomRemoveElementFunction",
                 (attribute, facts) => !string.IsNullOrEmpty(((ListDrawerSettingsAttribute)attribute).CustomRemoveElementFunction), "D22", "D23"),
             new Rule(typeof(TableListAttribute), "TableList of elements without members",
@@ -108,9 +109,10 @@ namespace PD.QuetzInspector.Editor.Activation
             "D18", "A managed reference whose type is missing is shown as Missing, with a warning box naming the type; nothing is written and the type picker stays.",
             "D20", "Not carried over: Change Type on the header of a list of managed references, and the vector presets in a row's menu.",
             "D22", "Quetz records no undo step of its own around a void CustomAddFunction or a CustomRemoveElementFunction; the project's function owns the change.",
-            "D23", "A list with a void CustomAddFunction or a CustomRemoveElementFunction refuses drops, Clear Collection runs the remove function for each element, and its rows offer no Unity array-element menu items.",
+            "D23", "A list with a void CustomAddFunction or a CustomRemoveElementFunction refuses drops and Paste Element, Clear Collection runs the remove function for each element, and its rows offer no Unity array-element menu items.",
             "D24", "A TableList row of an element without members (an object, a string, a number) shows the element's value.",
-            "D25", "Inside a managed reference of a prefab instance or variant, overridden members keep Unity's bold label, blue bar and Revert."
+            "D25", "Inside a managed reference of a prefab instance or variant, overridden members keep Unity's bold label, blue bar and Revert.",
+            "D28", "A void CustomAddFunction runs once on each selected object's own instance."
         };
 
         private const BindingFlags DeclaredMembers = BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public |
