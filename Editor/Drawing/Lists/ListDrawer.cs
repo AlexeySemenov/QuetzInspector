@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using PD.QuetzInspector.Editor.Drawing.Tables;
 using PD.QuetzInspector.Editor.Tree;
 using UnityEditor;
 using UnityEngine;
@@ -11,7 +12,9 @@ namespace PD.QuetzInspector.Editor.Drawing.Lists
     /// target counts as open: it shows the dashed row alone when the lengths differ. A null [SerializeReference] list is one 18 px row. The
     /// header and the box have a field row's right margin and, at indent 0, its left margin; deeper they have none on the left, so the list's
     /// plain siblings are inset on the left (L27). The box has no margin above and 2 px below. Every decision a draw reads (the rows, the page, the filter, the forms and labels of the elements, their
-    /// colours) is made on Layout by <see cref="DrawsChildren"/>, which the state walk calls before the elements' own states are refreshed.
+    /// colours) is made on Layout by <see cref="DrawsChildren"/>, which the state walk calls before the elements' own states are refreshed. A table
+    /// drawn as a list (Decisions.md, K36) is drawn here, below a "Draw as table" button; a click on a row outside its element's controls opens the
+    /// element's own property menu (PropertyMenuHook), so a row whose element draws no property scope of its own can be copied too (K35).
     /// </summary>
     internal static class ListDrawer
     {
@@ -27,6 +30,11 @@ namespace PD.QuetzInspector.Editor.Drawing.Lists
             {
                 DrawNull(list, label);
                 return;
+            }
+
+            if (info.IsTableAsList)
+            {
+                TableListDrawer.DrawTableButton(list);
             }
 
             int indent = HeldIndentScope.ListDepth(EditorGUI.indentLevel);
@@ -53,6 +61,11 @@ namespace PD.QuetzInspector.Editor.Drawing.Lists
         public static bool DrawsChildren(QuetzProperty list)
         {
             ListInfo info = list.List;
+            if (info.TableSettings != null && !TableListDrawer.SyncForm(list))
+            {
+                return TableListDrawer.DrawsChildren(list);
+            }
+
             info.RowCount = 0;
             info.ShowConflictRow = false;
             info.Filtering = false;
@@ -146,6 +159,7 @@ namespace PD.QuetzInspector.Editor.Drawing.Lists
                     for (int r = 0; r < info.RowCount && (context == null || !context.Aborted); r++)
                     {
                         ListRows.Draw(list, r, layout, context);
+                        PropertyMenuHook.ShowRowMenu(list, r);
                     }
                 }
 

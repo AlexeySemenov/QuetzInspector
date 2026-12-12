@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PD.QuetzInspector.Editor.Drawing.ManagedReferences;
 using PD.QuetzInspector.Editor.Resolvers;
 using PD.QuetzInspector.Editor.Tree;
 using PD.QuetzInspector.Editor.Utilities;
@@ -33,8 +34,10 @@ namespace PD.QuetzInspector.Editor.Popups
             }
 
             IReadOnlyList<Type> candidates = ManagedReferenceCandidates.For(fieldType);
-            Type current = node.Kind == PropertyKind.ManagedReference ? node.Managed?.ValueType : null;
-            TypePopup.Show(activatorRect, candidates, current, onPicked);
+            bool reference = node.Kind == PropertyKind.ManagedReference && node.Managed != null;
+            Type current = reference ? node.Managed.ValueType : null;
+            bool noneIsCurrent = reference && node.Managed.Shape == ManagedShape.Null;
+            TypePopup.Show(activatorRect, candidates, current, noneIsCurrent, onPicked);
         }
 
         /// <summary>

@@ -23,13 +23,16 @@ namespace PD.QuetzInspector.Editor.Tree
         /// <summary>Rect's Position or Size: a vector row over two of the Rect's fields.</summary>
         RectPart,
 
-        /// <summary>A generic class or struct drawn by Quetz: a foldout, or inline with [InlineProperty].</summary>
+        /// <summary>
+        /// A generic class or struct drawn by Quetz: a foldout, or inline with [InlineProperty]. BoundsInt, Bounds, RectInt and Hash128 too,
+        /// over their serialized children (Decisions.md, L30).
+        /// </summary>
         Composite,
 
         /// <summary>A Unity PropertyDrawer with IMGUI draws it; no Quetz children.</summary>
         UnityDrawn,
 
-        /// <summary>No Unity drawer and no Quetz control (Hash128, Bounds, BoundsInt, RectInt, char, ...): Unity's own field.</summary>
+        /// <summary>No Unity drawer and no Quetz control (char, a fixed buffer, ...): Unity's own field.</summary>
         UnityDefault,
 
         /// <summary>An array or List&lt;T&gt;: its elements are child nodes once it is open; a table is a list whose settings say IsTable.</summary>

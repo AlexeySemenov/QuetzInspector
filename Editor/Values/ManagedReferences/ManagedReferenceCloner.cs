@@ -53,6 +53,35 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
         }
 
         /// <summary>
+        /// Writes a copy of each property at <paramref name="sourcePaths"/> into the one at the same place in <paramref name="destinationPaths"/>,
+        /// with one clone map, so an instance two of the sources hold is one instance in their copies; false with a reason when a path has no
+        /// property or a value cannot be cloned. Nothing is applied.
+        /// </summary>
+        public static bool TryCloneAll(SerializedObject source, IReadOnlyList<string> sourcePaths, SerializedObject destination,
+            IReadOnlyList<string> destinationPaths, out string fault)
+        {
+            fault = null;
+            try
+            {
+                Dictionary<long, object> clones = new Dictionary<long, object>();
+                for (int i = 0; i < sourcePaths.Count; i++)
+                {
+                    if (!Copy(source, sourcePaths[i], destination, destinationPaths[i], clones, ref fault))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+            catch (Exception exception) when (!InvokeGuard.IsExitGui(exception))
+            {
+                fault = InvokeGuard.Describe(exception);
+                return false;
+            }
+        }
+
+        /// <summary>
         /// P4-C10: every managed reference inside <paramref name="copy"/> whose id is used elsewhere in the same host is replaced by its clone,
         /// target by target; a no-op when Unity already deep-copied. For a list, the elements are taken in order, and an id that an earlier
         /// element or anything outside the list holds marks the copy (Unity inserts a duplicate after its source). A single-target property is

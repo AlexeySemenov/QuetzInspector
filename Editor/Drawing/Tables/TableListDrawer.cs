@@ -9,20 +9,26 @@ using UnityEngine;
 namespace PD.QuetzInspector.Editor.Drawing.Tables
 {
     /// <summary>
-    /// Draws a TableList node (Decisions.md, L26): the list's 22 px header (foldout, title, item count, '+'; no search field and no paging,
-    /// as ShowPagingInTables is off), then, open, Unity's MultiColumnHeader of the element's members (21 px) and one GUILayout row per element
+    /// Draws a TableList node (Decisions.md, L26): the list's 22 px header (foldout, title, item count, the toggle that draws the table as a list
+    /// (K36), '+'; no search field and no paging, as ShowPagingInTables is off), then, open, Unity's MultiColumnHeader of the element's members
+    /// (21 px) and one GUILayout row per element
     /// shared by every target (a pair draws the smaller count, with no length-conflict row). A row's cells draw the element's children with
     /// their labels hidden, each pinned to its column, or the element itself when it has no members; a single-line row is 24 px (2 px above
     /// the cell, 4 below, as Odin's settled table), a taller cell makes its row taller; the last cell removes the row. Rows are not draggable,
     /// and the commands Duplicate, Delete, SoftDelete, Copy and Paste aimed at a row do nothing (Q15, RowCommands).
-    /// Odin records no row or cell records, and neither does Quetz.
+    /// Odin records no row or cell records, and neither does Quetz. Drawn as a list, the table is the list drawer's, with the list form of its
+    /// settings and a "Draw as table" button above its header; the form is the tree's (ListUiState) and lasts as long as the tree.
     /// </summary>
     internal static class TableListDrawer
     {
-        private const ListHeaderParts HeaderParts = ListHeaderParts.Foldout | ListHeaderParts.Count | ListHeaderParts.TitleBar | ListHeaderParts.Add | ListHeaderParts.Flush;
+        private const ListHeaderParts HeaderParts = ListHeaderParts.Foldout | ListHeaderParts.Count | ListHeaderParts.TitleBar | ListHeaderParts.TableToggle |
+            ListHeaderParts.Add | ListHeaderParts.Flush;
+
         private const float RowHeight = 24f;
         private const float CellInset = 3f;
         private const float MaxRowWidth = 100000f;
+        private const float ToggleWidth = 22f;
+        private const float TableButtonHeight = 19f;
 
         private static readonly Dictionary<int, GUIStyle> tableStyles = new Dictionary<int, GUIStyle>();
 
@@ -37,12 +43,27 @@ namespace PD.QuetzInspector.Editor.Drawing.Tables
         private static readonly Color darkBorder = new Color(0.133f, 0.133f, 0.133f, 1f);
         private static readonly Color lightBorder = new Color(0.6f, 0.6f, 0.6f, 1f);
         private static readonly Color divider = new Color(0f, 0f, 0f, 0.15f);
+        private static readonly Color darkGlyph = new Color(0.686f, 0.686f, 0.686f, 1f);
+        private static readonly Color darkNumber = new Color(0.52f, 0.52f, 0.52f, 1f);
+        private static readonly Color lightGlyph = new Color(0.2f, 0.2f, 0.2f, 1f);
+        private static readonly Color lightNumber = new Color(0.4f, 0.4f, 0.4f, 1f);
+        private static readonly GUILayoutOption[] toggleOptions = { GUILayout.Width(ToggleWidth), GUILayout.Height(ListHeader.Height) };
+        private static readonly GUIContent tableButtonContent = new GUIContent("Draw as table");
+        private static readonly GUIStyle[] buttonCells = new GUIStyle[2];
 
         private static GUIStyle removeStyle;
+        private static GUIStyle toggleStyle;
+        private static bool stylesProSkin;
 
         public static void Draw(QuetzProperty list, GUIContent label)
         {
             ListInfo info = list.List;
+            if (info.IsTableAsList)
+            {
+                ListDrawer.Draw(list, label);
+                return;
+            }
+
             if (Event.current.type == EventType.Layout)
             {
                 int open = OpenRows(list);
@@ -67,6 +88,11 @@ namespace PD.QuetzInspector.Editor.Drawing.Tables
         /// </summary>
         public static bool DrawsChildren(QuetzProperty list)
         {
+            if (SyncForm(list))
+            {
+                return ListDrawer.DrawsChildren(list);
+            }
+
             int rows = OpenRows(list);
             if (rows == 0)
             {
@@ -91,6 +117,75 @@ namespace PD.QuetzInspector.Editor.Drawing.Tables
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Layout, before the table or the list drawer decides what it draws: brings a table to the form its tree asks for (Decisions.md, K36). On a
+        /// change the node's drawers, columns and elements are built again, so the elements take the other form's labels and cells. True while
+        /// the table is drawn as a list.
+        /// </summary>
+        public static bool SyncForm(QuetzProperty list)
+        {
+            ListInfo info = list.List;
+            if (info == null || info.TableSettings == null)
+            {
+                return false;
+            }
+
+            bool asList = list.Tree.ListUi.IsTableAsList(list.Path);
+            if (asList != info.IsTableAsList)
+            {
+                info.SetTableAsList(asList);
+                info.Columns = null;
+                info.TableRows = 0;
+                list.Chain = null;
+                list.InvalidateChildren();
+            }
+
+            return asList;
+        }
+
+        /// <summary>
+        /// The header's toggle (Decisions.md, K36): a 22 px cell 2 px left of '+' (or of the header's end) with a numbered-list glyph; a click draws
+        /// the table as a list. It stays clickable while the table is disabled, as a foldout does (D4).
+        /// </summary>
+        public static void DrawToggle(QuetzProperty list)
+        {
+            EnsureStyles();
+            Rect cell = GUILayoutUtility.GetRect(ToggleWidth, ToggleWidth, ListHeader.Height, ListHeader.Height, toggleStyle, toggleOptions);
+            using (new ForceEnabledScope(true))
+            {
+                if (GUI.Button(cell, GUIContent.none, toggleStyle))
+                {
+                    list.Tree.ListUi.SetTableAsList(list.Path, true);
+                    list.Tree.RequestRepaint();
+                }
+            }
+
+            if (Event.current.type == EventType.Repaint)
+            {
+                PaintGlyph(cell);
+            }
+        }
+
+        /// <summary>
+        /// Above the header of a table drawn as a list (Decisions.md, K36): Unity's button "Draw as table" across the header's box, 19 px with the
+        /// header's side margins and 2 px above it, so the header starts 21 px below its top, as Odin's; a click draws the table as a table again.
+        /// </summary>
+        public static void DrawTableButton(QuetzProperty list)
+        {
+            int indent = HeldIndentScope.ListDepth(EditorGUI.indentLevel);
+            float inset = indent * ListRows.IndentWidth;
+            Rect cell = GUILayoutUtility.GetRect(0f, MaxRowWidth, TableButtonHeight, TableButtonHeight, ButtonCell(indent == 0));
+            Rect button = new Rect(cell.x + inset, cell.y, Mathf.Max(0f, cell.width - inset), TableButtonHeight);
+            using (new ForceEnabledScope(true))
+            {
+                if (GUI.Button(button, tableButtonContent))
+                {
+                    list.Tree.ListUi.SetTableAsList(list.Path, false);
+                    list.Tree.RequestRepaint();
+                }
+            }
         }
 
         /// <summary>The side margins the table's block gives the vertical list it is drawn in (Decisions.md, L1, L27): a field row's.</summary>
@@ -152,9 +247,13 @@ namespace PD.QuetzInspector.Editor.Drawing.Tables
                 PaintSides(header);
             }
 
-            for (int i = 0; i < rows && !context.Aborted; i++)
+            // A row's own property menu (an element drawn whole in its cell) offers Quetz's Copy (PropertyMenuHook).
+            using (PropertyMenuHook.Track(list, info.HeaderRect))
             {
-                DrawRow(list, info, elements[i], i, i == rows - 1, columns, context);
+                for (int i = 0; i < rows && !context.Aborted; i++)
+                {
+                    DrawRow(list, info, elements[i], i, i == rows - 1, columns, context);
+                }
             }
         }
 
@@ -260,19 +359,54 @@ namespace PD.QuetzInspector.Editor.Drawing.Tables
             return style;
         }
 
+        /// <summary>The cell of the "Draw as table" button: the list header's side margins (L27), 2 px above, none below.</summary>
+        private static GUIStyle ButtonCell(bool leftMargin)
+        {
+            int key = leftMargin ? 1 : 0;
+            GUIStyle style = buttonCells[key];
+            if (style == null)
+            {
+                style = new GUIStyle
+                {
+                    margin = new RectOffset(leftMargin ? BlockMargins.Field : 0, BlockMargins.Field, 2, 0),
+                    padding = new RectOffset(0, 0, 0, 0),
+                    stretchWidth = true
+                };
+                buttonCells[key] = style;
+            }
+
+            return style;
+        }
+
+        /// <summary>Repaint: the toggle's glyph, three numbered lines 3.5 px apart, as Odin's.</summary>
+        private static void PaintGlyph(Rect cell)
+        {
+            bool pro = EditorGUIUtility.isProSkin;
+            Color line = pro ? darkGlyph : lightGlyph;
+            Color number = pro ? darkNumber : lightNumber;
+            for (int i = 0; i < 3; i++)
+            {
+                float y = cell.y + 6f + 3.5f * i;
+                EditorGUI.DrawRect(new Rect(cell.x + 6f, y - 1f, 2f, 3f), number);
+                EditorGUI.DrawRect(new Rect(cell.x + 10f, y, 9f, 1f), line);
+            }
+        }
+
         private static void EnsureStyles()
         {
-            if (removeStyle != null)
+            if (removeStyle != null && stylesProSkin == EditorGUIUtility.isProSkin)
             {
                 return;
             }
 
+            stylesProSkin = EditorGUIUtility.isProSkin;
             removeStyle = new GUIStyle(EditorStyles.label)
             {
                 alignment = TextAnchor.MiddleCenter,
                 margin = new RectOffset(0, 0, 0, 0),
                 padding = new RectOffset(0, 0, 0, 0)
             };
+            toggleStyle = new GUIStyle(EditorStyles.toolbarButton) { margin = new RectOffset(0, 2, 0, 0), padding = new RectOffset(0, 0, 0, 0), fixedHeight = ListHeader.Height };
         }
 
         /// <summary>Repaint only: the row's shade (ListDefaults' zebra), the column dividers, the table's sides and, below the last row, its bottom.</summary>

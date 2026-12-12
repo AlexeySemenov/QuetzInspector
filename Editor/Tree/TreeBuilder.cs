@@ -168,6 +168,19 @@ namespace PD.QuetzInspector.Editor.Tree
             return group.Name.Length > 0 && group.Name[0] == '#' ? group.Name.Substring(1) : group.Name;
         }
 
+        /// <summary>Whether <see cref="GroupId"/> of <paramref name="group"/> is <paramref name="id"/>, without making the id string (a draw asks it per column).</summary>
+        public static bool HasGroupId(QuetzProperty group, string id)
+        {
+            if (id == null)
+            {
+                return false;
+            }
+
+            string name = group.Name;
+            int start = name.Length > 0 && name[0] == '#' ? 1 : 0;
+            return name.Length - start == id.Length && string.CompareOrdinal(name, start, id, 0, id.Length) == 0;
+        }
+
         /// <summary>Every element of the list, by the smallest size over the targets; the elements' own children stay lazy.</summary>
         private static void BuildElements(QuetzProperty list, List<QuetzProperty> children)
         {

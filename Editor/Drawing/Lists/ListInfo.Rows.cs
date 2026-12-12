@@ -54,6 +54,11 @@ namespace PD.QuetzInspector.Editor.Tree
         /// </summary>
         internal int[] RowControls = new int[0];
 
+        /// <summary>The bounding control ids of the header's own fields (search, page, title bar, '+') on the last event, as a row's (Q15).</summary>
+        internal int HeaderFirstControl;
+
+        internal int HeaderLastControl;
+
         /// <summary>The whole list block (header and rows) on the last Repaint: where a drag of objects can land.</summary>
         internal Rect BlockRect;
 

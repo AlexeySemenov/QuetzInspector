@@ -13,7 +13,9 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
     /// inside InvokeGuard, written through each target's own SerializedObject (managedReferenceValue: a new reference id per target, never one
     /// shared between them), all in one collapsed undo step named "Change Type". Afterwards the node's children are rebuilt on the next Layout,
     /// the tree reads its targets again, and the change is the node's own: its handlers and every ancestor's IncludeChildren handlers run, once
-    /// per target. None writes null.
+    /// per target. None writes null; on a slot whose type no longer loads it writes nothing, as Unity reads that slot as null already, so the
+    /// slot keeps its data and its D18 box (Unity's own clear of such a slot is not undoable). A picked type replaces the slot's data, and the
+    /// tree forgets its missing type (MissingTypes).
     /// </summary>
     internal static class ManagedReferenceWriter
     {
@@ -66,6 +68,11 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
                 Undo.CollapseUndoOperations(group);
                 Undo.SetCurrentGroupName(UndoName);
                 node.InvalidateChildren();
+                if (wrote && typeOrNull != null)
+                {
+                    tree.MissingTypes.ForgetSlot(path);
+                }
+
                 tree.ResyncAfterExternalWrite();
                 if (wrote)
                 {

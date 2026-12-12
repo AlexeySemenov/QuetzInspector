@@ -1,5 +1,6 @@
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace PD.QuetzInspector.Editor.Editors
 {
@@ -10,6 +11,24 @@ namespace PD.QuetzInspector.Editor.Editors
 #endif
     internal sealed class QuetzMonoBehaviourFallbackEditor : QuetzEditor
     {
+        private int leavesToUnity;
+
         protected override bool IsFallback => true;
+
+        public override VisualElement CreateInspectorGUI()
+        {
+            return FallbackPairs.LeavesToUnity(this, ref leavesToUnity) ? FallbackPairs.DefaultInspector(this) : base.CreateInspectorGUI();
+        }
+
+        public override void OnInspectorGUI()
+        {
+            if (FallbackPairs.LeavesToUnity(this, ref leavesToUnity))
+            {
+                DrawDefaultInspector();
+                return;
+            }
+
+            base.OnInspectorGUI();
+        }
     }
 }

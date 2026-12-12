@@ -31,32 +31,33 @@ namespace PD.QuetzInspector.Editor.Drawing
     }
 
     /// <summary>
-    /// One per outermost tree draw. Queued actions run in the outermost Exit, after every tree's ApplyModifiedProperties, in the same GUI
-    /// event and undo group; an action that runs may queue more, which join the same run. A structure change aborts the rest of the tree
-    /// for that event (fewer GUILayout calls than Layout reserved is safe), rebuilds the nodes on the next Layout and asks for a repaint.
+    /// One per tree draw, nested trees included. Queued actions run in the outermost Exit, after every tree's ApplyModifiedProperties, in the
+    /// same GUI event and undo group; an action that runs may queue more, which join the same run. A structure change aborts the rest of the
+    /// tree for that event (fewer GUILayout calls than Layout reserved is safe), rebuilds the nodes on the next Layout and asks for a repaint.
+    /// Contexts are pooled, so a draw allocates nothing for its context: one that exited is reused by a later draw, and only
+    /// <see cref="Pass"/> tells two draws apart.
     /// </summary>
     internal sealed class DrawContext
     {
         private static readonly Stack<DrawContext> stack = new Stack<DrawContext>();
+        private static readonly Stack<DrawContext> pool = new Stack<DrawContext>();
         private static DrawContext running;
+        private static long lastPass;
 
         private readonly List<PendingAction> queue = new List<PendingAction>();
         private readonly HashSet<(QuetzProperty, int)> claimedHandlers = new HashSet<(QuetzProperty, int)>();
-        private readonly DrawContext outer;
+        private DrawContext outer;
         private bool repaintRequested;
-
-        private DrawContext(QuetzPropertyTree tree, DrawContext outer)
-        {
-            Tree = tree;
-            this.outer = outer;
-        }
 
         public static DrawContext Current => stack.Count > 0 ? stack.Peek() : null;
 
         /// <summary>The context queued work joins: the innermost drawing one, or the outermost one while its queue runs; null otherwise.</summary>
         public static DrawContext Active => stack.Count > 0 ? stack.Peek() : running;
 
-        public QuetzPropertyTree Tree { get; }
+        public QuetzPropertyTree Tree { get; private set; }
+
+        /// <summary>The draw this context serves, unique in the domain: a pooled context gets a new one each time it is entered.</summary>
+        public long Pass { get; private set; }
 
         public bool Aborted { get; private set; }
 
@@ -88,28 +89,48 @@ namespace PD.QuetzInspector.Editor.Drawing
 
         public static DrawContext Enter(QuetzPropertyTree tree)
         {
-            DrawContext context = new DrawContext(tree, Current) { RootLabelWidth = UnityEditor.EditorGUIUtility.labelWidth };
+            DrawContext context = pool.Count > 0 ? pool.Pop() : new DrawContext();
+            context.Tree = tree;
+            context.outer = Current;
+            context.Pass = ++lastPass;
+            context.Aborted = false;
+            context.repaintRequested = false;
+            context.FirstRootBlock = null;
+            context.HeldIndent = 0;
+            context.RootLabelWidth = UnityEditor.EditorGUIUtility.labelWidth;
             stack.Push(context);
             return context;
         }
 
-        /// <summary>Always called from a finally. The outermost context runs the queue, then repaints if anything ran.</summary>
+        /// <summary>
+        /// Always called from a finally. The outermost context runs the queue, then repaints if anything ran. A context goes back to the pool
+        /// only when it left the top of the stack here, so a context still on the stack is never handed out twice.
+        /// </summary>
         public static void Exit(DrawContext context)
         {
-            if (stack.Count > 0 && stack.Peek() == context)
+            bool popped = stack.Count > 0 && stack.Peek() == context;
+            if (popped)
             {
                 stack.Pop();
             }
 
             if (context.outer != null)
             {
+                Release(context, popped);
                 return;
             }
 
-            context.RunQueue();
-            if (context.repaintRequested)
+            try
             {
-                context.Tree.RequestRepaint();
+                context.RunQueue();
+                if (context.repaintRequested)
+                {
+                    context.Tree.RequestRepaint();
+                }
+            }
+            finally
+            {
+                Release(context, popped);
             }
         }
 
@@ -147,6 +168,21 @@ namespace PD.QuetzInspector.Editor.Drawing
         {
             Aborted = true;
             repaintRequested = true;
+        }
+
+        private static void Release(DrawContext context, bool popped)
+        {
+            if (!popped)
+            {
+                return;
+            }
+
+            context.Tree = null;
+            context.outer = null;
+            context.FirstRootBlock = null;
+            context.queue.Clear();
+            context.claimedHandlers.Clear();
+            pool.Push(context);
         }
 
         private void RunQueue()

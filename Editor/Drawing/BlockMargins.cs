@@ -126,6 +126,10 @@ namespace PD.QuetzInspector.Editor.Drawing
                                 Smallest(node.Children, 0, out left, out right);
                             }
                         }
+                        else if (InlineHostFlushRight(node, indentLevel))
+                        {
+                            right = 0;
+                        }
 
                         return;
                     }
@@ -182,6 +186,40 @@ namespace PD.QuetzInspector.Editor.Drawing
             InList(last, 0, out _, out int lastRight);
             left = indentLevel > 0 ? 0 : firstLeft;
             right = lastRight;
+        }
+
+        /// <summary>
+        /// Whether an InlineProperty host with a label column ends without a right margin. On 2022.3 the host passes outward its content's
+        /// right margin, as a none-style row whose last cell is the content does, so content whose rows have none (a Header or Title over its
+        /// first member, a HorizontalGroup ending in such a column) leaves the host without one (Decisions.md, L29). On 6000.3 the host keeps
+        /// the field margin.
+        /// </summary>
+        public static bool InlineHostFlushRight(QuetzProperty host, int indentLevel)
+        {
+#if UNITY_6000_0_OR_NEWER
+            return false;
+#else
+            // A none-style vertical group's margin is the smallest of its rows'.
+            IReadOnlyList<QuetzProperty> members = host.Children;
+            using (HeldIndentScope.Add(indentLevel))
+            {
+                for (int i = 0; i < members.Count; i++)
+                {
+                    if (!PropertyDrawing.IsDrawnAsBlock(members[i]))
+                    {
+                        continue;
+                    }
+
+                    InList(members[i], 0, out _, out int right);
+                    if (right == 0)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+#endif
         }
 
         /// <summary>The component-wise minimum over the drawn nodes of a list; (0, 0) when nothing is drawn.</summary>

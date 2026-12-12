@@ -8,7 +8,7 @@ namespace PD.QuetzInspector.Editor.Values.Lists
     /// <summary>
     /// The structural changes of a list. Add is '+' (a CustomAddFunction runs instead when the list has one); Remove, Clear and their custom forms
     /// run a CustomRemoveElementFunction when the list has one; Drop inserts objects at <see cref="ListOp.Index"/> (appends at -1); AddManaged appends
-    /// an instance of <see cref="ListOp.Managed"/> (null for None).
+    /// an instance of <see cref="ListOp.Managed"/> (null for None); Paste appends a copy of the element Quetz's clipboard holds (ListClipboard).
     /// </summary>
     internal enum ListOpKind
     {
@@ -21,7 +21,8 @@ namespace PD.QuetzInspector.Editor.Values.Lists
         Drop,
         AddManaged,
         CustomAdd,
-        CustomRemove
+        CustomRemove,
+        Paste
     }
 
     /// <summary>One structural change of a list: what, at which index, to where or what size, the objects dropped, the managed type added.</summary>

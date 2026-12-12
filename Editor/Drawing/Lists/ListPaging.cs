@@ -11,8 +11,9 @@ namespace PD.QuetzInspector.Editor.Drawing.Lists
     /// <summary>
     /// The pages of a list (Decisions.md, Q12): the page size from ListSettings, all rows on one page when paging is off. While a Searchable
     /// query filters the list, the matching rows are paged. The page index lives in the tree's ListUiState (K34) and is clamped to the page
-    /// count on Layout. The controls `\u25C4 [n] / m \u25BA` and the expand-all toggle sit in the header; they are hidden while the list is
-    /// collapsed or has one page.
+    /// count on Layout. The controls `\u25C4 [n] / m \u25BA` and the one-page toggle sit in the header; they are hidden while the list is
+    /// collapsed or has one page. The toggle shows every row on one page, as Odin's does (`\u25B2`, the page controls disabled), and back
+    /// (`\u25BC`); a page after the first is laid out as the first, with that page's rows.
     /// </summary>
     internal static class ListPaging
     {
@@ -22,8 +23,8 @@ namespace PD.QuetzInspector.Editor.Drawing.Lists
 
         private static readonly GUIContent previous = new GUIContent("\u25C4");
         private static readonly GUIContent next = new GUIContent("\u25BA");
-        private static readonly GUIContent expandAll = new GUIContent("\u25BC");
-        private static readonly GUIContent collapseAll = new GUIContent("\u25B2");
+        private static readonly GUIContent showAll = new GUIContent("\u25BC");
+        private static readonly GUIContent showPages = new GUIContent("\u25B2");
         private static readonly GUIContent pagesContent = new GUIContent();
         private static readonly List<string> pageTexts = new List<string>();
         private static readonly GUILayoutOption[] arrowOptions = { GUILayout.Width(ArrowWidth) };
@@ -45,6 +46,12 @@ namespace PD.QuetzInspector.Editor.Drawing.Lists
             ListUiState ui = list.Tree.ListUi;
             int page = Mathf.Clamp(ui.Page(list.Path), 0, info.PageCount - 1);
             info.Page = page;
+            if (ui.IsOnePage(list.Path))
+            {
+                // The one-page toggle: every row, the page controls kept as they were.
+                size = int.MaxValue;
+            }
+
             int first = size == int.MaxValue ? 0 : page * size;
             int end = size == int.MaxValue ? shown : Math.Min(shown, first + size);
             int rows = Math.Max(0, end - first);
@@ -83,38 +90,43 @@ namespace PD.QuetzInspector.Editor.Drawing.Lists
             return !(settings.HidePagingWhileOnlyOnePage && info.PageCount <= 1);
         }
 
-        /// <summary>The page controls and the expand-all toggle, in the header's row.</summary>
+        /// <summary>The page controls and the one-page toggle, in the header's row.</summary>
         public static void DrawControls(QuetzProperty list)
         {
             EnsureStyles();
             ListInfo info = list.List;
             int page = info.Page;
+            ListUiState ui = list.Tree.ListUi;
+            bool all = ui.IsOnePage(list.Path);
             using (new ForceEnabledScope(true))
             {
-                if (GUILayout.Button(previous, arrowStyle, arrowOptions) && page > 0)
+                using (new EnabledScope(!all))
                 {
-                    SetPage(list, page - 1);
+                    if (GUILayout.Button(previous, arrowStyle, arrowOptions) && page > 0)
+                    {
+                        SetPage(list, page - 1);
+                    }
+
+                    Rect cell = GUILayoutUtility.GetRect(FieldWidth, FieldWidth, ListHeader.Height, ListHeader.Height, fieldCell);
+                    Rect field = new Rect(cell.x, cell.y + (ListHeader.Height - FieldHeight) * 0.5f, cell.width, FieldHeight);
+                    int typed = EditorGUI.DelayedIntField(field, page + 1);
+                    if (typed - 1 != page)
+                    {
+                        SetPage(list, Mathf.Clamp(typed - 1, 0, info.PageCount - 1));
+                    }
+
+                    pagesContent.text = PagesText(info.PageCount);
+                    GUILayout.Label(pagesContent, pagesStyle, noOptions);
+                    if (GUILayout.Button(next, arrowStyle, arrowOptions) && page < info.PageCount - 1)
+                    {
+                        SetPage(list, page + 1);
+                    }
                 }
 
-                Rect cell = GUILayoutUtility.GetRect(FieldWidth, FieldWidth, ListHeader.Height, ListHeader.Height, fieldCell);
-                Rect field = new Rect(cell.x, cell.y + (ListHeader.Height - FieldHeight) * 0.5f, cell.width, FieldHeight);
-                int typed = EditorGUI.DelayedIntField(field, page + 1);
-                if (typed - 1 != page)
+                if (GUILayout.Button(all ? showPages : showAll, arrowStyle, arrowOptions))
                 {
-                    SetPage(list, Mathf.Clamp(typed - 1, 0, info.PageCount - 1));
-                }
-
-                pagesContent.text = PagesText(info.PageCount);
-                GUILayout.Label(pagesContent, pagesStyle, noOptions);
-                if (GUILayout.Button(next, arrowStyle, arrowOptions) && page < info.PageCount - 1)
-                {
-                    SetPage(list, page + 1);
-                }
-
-                bool allOpen = AllRowsOpen(list);
-                if (GUILayout.Button(allOpen ? collapseAll : expandAll, arrowStyle, arrowOptions))
-                {
-                    SetRowsOpen(list, !allOpen);
+                    ui.SetOnePage(list.Path, !all);
+                    list.Tree.RequestRepaint();
                 }
             }
         }
@@ -123,43 +135,6 @@ namespace PD.QuetzInspector.Editor.Drawing.Lists
         {
             list.Tree.ListUi.SetPage(list.Path, page);
             list.Tree.RequestRepaint();
-        }
-
-        /// <summary>Whether every element with children on the current page is open.</summary>
-        private static bool AllRowsOpen(QuetzProperty list)
-        {
-            ListInfo info = list.List;
-            List<QuetzProperty> children = list.BuiltChildren;
-            if (children == null)
-            {
-                return false;
-            }
-
-            for (int r = 0; r < info.RowCount; r++)
-            {
-                int index = info.Rows[r];
-                if (index < children.Count && !children[index].State.Expanded)
-                {
-                    return false;
-                }
-            }
-
-            return info.RowCount > 0;
-        }
-
-        /// <summary>The expand-all toggle: opens or closes every element of the list, on every page.</summary>
-        private static void SetRowsOpen(QuetzProperty list, bool open)
-        {
-            List<QuetzProperty> children = list.BuiltChildren;
-            if (children == null)
-            {
-                return;
-            }
-
-            for (int i = 0; i < children.Count; i++)
-            {
-                PropertyState.SetExpanded(children[i], open);
-            }
         }
 
         private static string PagesText(int pages)

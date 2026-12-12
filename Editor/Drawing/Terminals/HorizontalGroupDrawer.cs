@@ -178,11 +178,10 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
                 return 0f;
             }
 
-            string groupId = TreeBuilder.GroupId(group);
             IReadOnlyList<System.Attribute> attributes = member.Attributes;
             for (int i = 0; i < attributes.Count; i++)
             {
-                if (attributes[i] is HorizontalGroupAttribute horizontal && horizontal.GroupID == groupId)
+                if (attributes[i] is HorizontalGroupAttribute horizontal && TreeBuilder.HasGroupId(group, horizontal.GroupID))
                 {
                     return horizontal.Width;
                 }

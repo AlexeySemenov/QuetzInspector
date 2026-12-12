@@ -20,6 +20,7 @@ namespace PD.QuetzInspector.Editor.State
         private static HashSet<string> closed;
         private static bool changed;
         private static bool hooked;
+        private static bool isolated;
 
         public static string Key(Type rootType, string path)
         {
@@ -43,6 +44,18 @@ namespace PD.QuetzInspector.Editor.State
             EnsureLoaded();
             bool moved = isOpen ? open.Add(key) | closed.Remove(key) : open.Remove(key) | closed.Add(key);
             changed |= moved;
+        }
+
+        /// <summary>
+        /// Every node at its default and nothing saved until the result is disposed, which puts the user's foldouts back: a measurement draws
+        /// inspectors through the store (Baseline.md, Tool settings). What the user toggled before is written first, so a domain reload in
+        /// between loses nothing.
+        /// </summary>
+        public static IDisposable Isolate()
+        {
+            EnsureLoaded();
+            Save();
+            return new Isolation();
         }
 
         private static void EnsureLoaded()
@@ -86,7 +99,7 @@ namespace PD.QuetzInspector.Editor.State
 
         private static void Save()
         {
-            if (!changed || open == null)
+            if (!changed || open == null || isolated)
             {
                 return;
             }
@@ -107,6 +120,36 @@ namespace PD.QuetzInspector.Editor.State
             }
         }
 
+        /// <summary>The store's empty in-memory state; disposing it twice is harmless.</summary>
+        private sealed class Isolation : IDisposable
+        {
+            private readonly HashSet<string> userOpen = open;
+            private readonly HashSet<string> userClosed = closed;
+            private readonly bool wasIsolated = isolated;
+            private bool restored;
+
+            public Isolation()
+            {
+                open = new HashSet<string>(StringComparer.Ordinal);
+                closed = new HashSet<string>(StringComparer.Ordinal);
+                isolated = true;
+            }
+
+            public void Dispose()
+            {
+                if (restored)
+                {
+                    return;
+                }
+
+                restored = true;
+                open = userOpen;
+                closed = userClosed;
+                isolated = wasIsolated;
+                changed = false;
+            }
+        }
+
         [Serializable]
         private sealed class StoredKeys
         {
@@ -117,13 +160,15 @@ namespace PD.QuetzInspector.Editor.State
 
     /// <summary>
     /// In-memory expansion used instead of the store by the dumper and InspectAll: starts at each node's default, discarded with the tree. A
-    /// nested tree (an inline editor) gets a view of its host's overlay under the host node's path, so one dump pass opens and closes both.
+    /// nested tree (an inline editor) gets a view of its host's overlay under the host node's path, so one dump pass opens and closes both;
+    /// the view keeps each path's prefixed key, as PropertyState keeps a node's store key, so a draw builds no key string.
     /// </summary>
     internal sealed class ExpansionOverlay
     {
         private readonly HashSet<string> open;
         private readonly HashSet<string> closed;
         private readonly string prefix;
+        private readonly Dictionary<string, string> keys;
 
         public ExpansionOverlay()
         {
@@ -137,6 +182,7 @@ namespace PD.QuetzInspector.Editor.State
             open = host.open;
             closed = host.closed;
             prefix = host.prefix + hostPath + "/";
+            keys = new Dictionary<string, string>(StringComparer.Ordinal);
         }
 
         /// <summary>A view of this overlay for the nested tree of the node at <paramref name="hostPath"/>.</summary>
@@ -166,7 +212,18 @@ namespace PD.QuetzInspector.Editor.State
 
         private string Key(string path)
         {
-            return prefix.Length == 0 ? path : prefix + path;
+            if (keys == null || path == null)
+            {
+                return prefix.Length == 0 ? path : prefix + path;
+            }
+
+            if (!keys.TryGetValue(path, out string key))
+            {
+                key = prefix + path;
+                keys.Add(path, key);
+            }
+
+            return key;
         }
     }
 }

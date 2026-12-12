@@ -206,9 +206,9 @@ namespace PD.QuetzInspector.Editor
                 long fingerprint = Fingerprint();
                 LayoutFollowsUndo = undo;
                 OutsideDirtied = fingerprint != lastFingerprint && DirtiedSinceBaseline();
-                if (fingerprint != lastFingerprint)
+                if (undo || fingerprint != lastFingerprint)
                 {
-                    MissingTypes.Refresh(this);
+                    MissingTypes.Refresh(this, undo);
                 }
 
                 if (undo || resyncPending || fingerprint != lastFingerprint)
@@ -225,7 +225,7 @@ namespace PD.QuetzInspector.Editor
                 }
 
                 lastFingerprint = fingerprint;
-                TakeDirtyBaseline();
+                TakeDirtyBaseline(false);
                 if (resyncPending)
                 {
                     resyncPending = false;
@@ -305,7 +305,7 @@ namespace PD.QuetzInspector.Editor
             {
                 UnitySerializedObject.ApplyModifiedProperties();
                 lastFingerprint = Fingerprint();
-                TakeDirtyBaseline();
+                TakeDirtyBaseline(true);
             }
 
             Changes.Flush();
@@ -332,7 +332,7 @@ namespace PD.QuetzInspector.Editor
             UnitySerializedObject.SetIsDifferentCacheDirty();
             UnitySerializedObject.Update();
             lastFingerprint = Fingerprint();
-            TakeDirtyBaseline();
+            TakeDirtyBaseline(true);
             if (rootProperties != null && !rebuildPending && !StructureCheck.Holds(this))
             {
                 InvalidateStructure();
@@ -420,8 +420,12 @@ namespace PD.QuetzInspector.Editor
             return sum;
         }
 
-        /// <summary>Each target's dirty count, taken whenever the fingerprint is: the baseline of <see cref="OutsideDirtied"/>.</summary>
-        private void TakeDirtyBaseline()
+        /// <summary>
+        /// Each target's dirty count, taken whenever the fingerprint is: the baseline of <see cref="OutsideDirtied"/>. After this tree's own write
+        /// (<paramref name="ownWrite"/>: an apply, a resync after a write, a handler run) the count is also acknowledged for every tree that shows
+        /// the target; a count read on Layout ends an acknowledgement of another one, such as the count before a save (Decisions.md, K26).
+        /// </summary>
+        private void TakeDirtyBaseline(bool ownWrite)
         {
             if (lastDirtyCounts == null || lastDirtyCounts.Length != targets.Length)
             {
@@ -430,11 +434,28 @@ namespace PD.QuetzInspector.Editor
 
             for (int i = 0; i < targets.Length; i++)
             {
-                lastDirtyCounts[i] = targets[i] != null ? EditorUtility.GetDirtyCount(targets[i]) : 0;
+                int count = targets[i] != null ? EditorUtility.GetDirtyCount(targets[i]) : 0;
+                lastDirtyCounts[i] = count;
+                if (targets[i] == null)
+                {
+                    continue;
+                }
+
+                if (ownWrite)
+                {
+                    OutsideChanges.Acknowledge(targets[i], count);
+                }
+                else
+                {
+                    OutsideChanges.Observe(targets[i], count);
+                }
             }
         }
 
-        /// <summary>Whether a target's dirty count moved since the baseline and is not zero: a write, not a save, a reload or an import.</summary>
+        /// <summary>
+        /// Whether a target's dirty count moved since the baseline and is not zero, to a count no tree acknowledged as its own write or as the end
+        /// of the handlers it ran: an outside write, not a save, a reload or an import, and not another inspector's write.
+        /// </summary>
         private bool DirtiedSinceBaseline()
         {
             if (lastDirtyCounts == null || lastDirtyCounts.Length != targets.Length)
@@ -445,7 +466,7 @@ namespace PD.QuetzInspector.Editor
             for (int i = 0; i < targets.Length; i++)
             {
                 int count = targets[i] != null ? EditorUtility.GetDirtyCount(targets[i]) : 0;
-                if (count != lastDirtyCounts[i] && count > 0)
+                if (count != lastDirtyCounts[i] && count > 0 && !OutsideChanges.IsAcknowledged(targets[i], count))
                 {
                     return true;
                 }

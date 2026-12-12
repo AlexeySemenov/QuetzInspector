@@ -25,7 +25,7 @@ namespace PD.QuetzInspector.Editor.Drawing.InlineEditors
         private static int liveEditors;
 
         private readonly List<NestedEntry> entries = new List<NestedEntry>();
-        private DrawContext lastLayout;
+        private long lastLayout = -1L;
         private int layoutCount;
         private bool disposed;
 
@@ -51,12 +51,12 @@ namespace PD.QuetzInspector.Editor.Drawing.InlineEditors
         /// </summary>
         public void NoteLayout(DrawContext context)
         {
-            if (disposed || context == null || ReferenceEquals(context, lastLayout))
+            if (disposed || context == null || context.Pass == lastLayout)
             {
                 return;
             }
 
-            lastLayout = context;
+            lastLayout = context.Pass;
             layoutCount++;
             for (int i = entries.Count - 1; i >= 0; i--)
             {
@@ -120,7 +120,7 @@ namespace PD.QuetzInspector.Editor.Drawing.InlineEditors
                 Remove(i);
             }
 
-            lastLayout = null;
+            lastLayout = -1L;
         }
 
         private void Remove(int index)
@@ -154,7 +154,8 @@ namespace PD.QuetzInspector.Editor.Drawing.InlineEditors
     }
 
     /// <summary>
-    /// One inline editor's members: a nested Quetz tree over its own SerializedObject of the inlined objects, or a cached editor. A custom
+    /// One inline editor's members: a nested Quetz tree over its own SerializedObject of the inlined objects, or a cached editor. A project's
+    /// IMGUI editor starts with the GUI state Odin hands an inlined editor and every piece of state it changes is restored after it. A custom
     /// editor that throws is logged once with its stack, ends the event so Unity resets its layout stacks, and draws an error box from then on.
     /// </summary>
     internal sealed class NestedEntry : IDisposable
@@ -301,6 +302,7 @@ namespace PD.QuetzInspector.Editor.Drawing.InlineEditors
             bool reports = editor is QuetzEditor;
             long dirty = reports ? 0L : DirtySum();
             using (VerticalBlock block = VerticalBlock.Begin(GUIStyle.none))
+            using (new EditorStateScope(reports ? NestedEditorStart.Host : StartFor(Node)))
             {
                 try
                 {
@@ -323,6 +325,15 @@ namespace PD.QuetzInspector.Editor.Drawing.InlineEditors
                     ValueChangeTracker.MarkChildChanged(Node);
                 }
             }
+        }
+
+        /// <summary>
+        /// The state a project's IMGUI editor starts with, as Odin hands it (Decisions.md, K30): a Foldout inline editor's, else a boxed one's
+        /// (CompletelyHidden too). Its changes never leak into the host's next row.
+        /// </summary>
+        private static NestedEditorStart StartFor(QuetzProperty node)
+        {
+            return node.Inline != null && node.Inline.Attribute.ObjectFieldMode == InlineEditorObjectFieldModes.Foldout ? NestedEditorStart.Foldout : NestedEditorStart.Boxed;
         }
 
         private long DirtySum()

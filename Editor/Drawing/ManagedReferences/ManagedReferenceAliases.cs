@@ -12,7 +12,7 @@ namespace PD.QuetzInspector.Editor.Drawing.ManagedReferences
     internal sealed class ManagedReferenceAliases
     {
         private readonly Dictionary<long, QuetzProperty> first = new Dictionary<long, QuetzProperty>();
-        private DrawContext pass;
+        private long pass = -1L;
 
         /// <summary>
         /// The slot that held <paramref name="rid"/> earlier in this pass, or null when <paramref name="node"/> is the first (on Layout it is
@@ -23,9 +23,9 @@ namespace PD.QuetzInspector.Editor.Drawing.ManagedReferences
             Event current = Event.current;
             DrawContext context = DrawContext.Current;
             bool layout = current != null && current.type == EventType.Layout && context != null && context.Tree == node.Tree;
-            if (layout && !ReferenceEquals(context, pass))
+            if (layout && context.Pass != pass)
             {
-                pass = context;
+                pass = context.Pass;
                 first.Clear();
             }
 

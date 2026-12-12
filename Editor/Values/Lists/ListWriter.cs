@@ -21,7 +21,8 @@ namespace PD.QuetzInspector.Editor.Values.Lists
     /// (D9); a remove deletes until the size dropped (an older Unity first nulls an object element; Spikes.md SP2). A list whose structure
     /// belongs to the project (K28: a void CustomAddFunction or a CustomRemoveElementFunction) runs the project's function per target on that
     /// target's owner instead, with no undo of Quetz's own, then sets the targets dirty; Clear Collection removes its elements one by one, last
-    /// first; Set Collection Size and drops are refused. Afterwards the list's children are rebuilt on the next Layout, the tree reads its
+    /// first; Set Collection Size, drops and Paste Element are refused. Paste Element appends a copy of the clipboard's element to target 0's list
+    /// only, as Odin's does (K35). Afterwards the list's children are rebuilt on the next Layout, the tree reads its
     /// targets again, and the change is marked: structural, except a move, which is a change of the list's children (K9).
     /// </summary>
     internal static class ListWriter
@@ -80,7 +81,8 @@ namespace PD.QuetzInspector.Editor.Values.Lists
                     break;
                 case ListOpKind.SetSize:
                 case ListOpKind.Drop:
-                    if (MenuItems.IsProjectOwned(list))
+                case ListOpKind.Paste:
+                    if (MenuItems.IsProjectOwned(list) || op.Kind == ListOpKind.Paste && !ListClipboard.CanPaste(list))
                     {
                         // K28: the project owns this list's structure; Unity-side growth would leave entries its functions never made.
                         return;
@@ -110,6 +112,8 @@ namespace PD.QuetzInspector.Editor.Values.Lists
                     return MenuItems.SetCollectionSize;
                 case ListOpKind.Drop:
                     return "Drop Objects";
+                case ListOpKind.Paste:
+                    return MenuItems.PasteElement;
                 default:
                     return "Add Element";
             }
@@ -125,7 +129,9 @@ namespace PD.QuetzInspector.Editor.Values.Lists
             int group = Undo.GetCurrentGroup();
             try
             {
-                for (int i = 0; i < targets.Length; i++)
+                // K35: Paste Element appends to target 0's list only, as Odin's does.
+                int count = op.Kind == ListOpKind.Paste ? Math.Min(1, targets.Length) : targets.Length;
+                for (int i = 0; i < count; i++)
                 {
                     // D9: a returning add runs once per target, on that target's own owner, so each target receives its own element.
                     object made = null;
@@ -154,7 +160,41 @@ namespace PD.QuetzInspector.Editor.Values.Lists
             {
                 Undo.CollapseUndoOperations(group);
                 Undo.SetCurrentGroupName(UndoName(op.Kind));
+                if (wrote)
+                {
+                    MoveMissingSlots(list, path, op);
+                }
+
                 Finish(list, op.Kind != ListOpKind.Move, wrote);
+            }
+        }
+
+        /// <summary>
+        /// The D18 boxes in the list's elements follow the operation until the next save (MissingTypes): Unity keeps a missing type's data only
+        /// in an element that keeps its index, so the boxes of a removed element and of every element the operation moves go. An append, a growth
+        /// and a drop move no element.
+        /// </summary>
+        private static void MoveMissingSlots(QuetzProperty list, string path, ListOp op)
+        {
+            MissingTypes missing = list.Tree.MissingTypes;
+            switch (op.Kind)
+            {
+                case ListOpKind.Insert:
+                    missing.InsertElement(path, Math.Max(0, op.Index));
+                    break;
+                case ListOpKind.Remove:
+                case ListOpKind.CustomRemove:
+                    missing.RemoveElement(path, op.Index);
+                    break;
+                case ListOpKind.Move:
+                    missing.MoveElement(path, op.Index, op.To);
+                    break;
+                case ListOpKind.Clear:
+                    missing.Truncate(path, 0);
+                    break;
+                case ListOpKind.SetSize:
+                    missing.Truncate(path, Math.Max(0, op.Size));
+                    break;
             }
         }
 
@@ -242,6 +282,9 @@ namespace PD.QuetzInspector.Editor.Values.Lists
                     return true;
                 case ListOpKind.Drop:
                     return Drop(property, op, elementType, AllowsSceneObjects(list));
+                case ListOpKind.Paste:
+                    property.InsertArrayElementAtIndex(size);
+                    return ListClipboard.Write(property.GetArrayElementAtIndex(size), context);
                 default:
                     return false;
             }
@@ -337,9 +380,9 @@ namespace PD.QuetzInspector.Editor.Values.Lists
         }
 
         /// <summary>
-        /// Whether a drop on <paramref name="list"/> may hold scene objects, as an element's own object field: Unity's rule (only a target that is
-        /// not an asset takes them, judged on target 0), and not when the element entry carries AssetsOnly (the list's own, K19, or the element
-        /// type's).
+        /// Whether a drop on <paramref name="list"/>, or a paste into it, may hold scene objects, as an element's own object field: Unity's rule
+        /// (only a target that is not an asset takes them, judged on target 0), and not when the element entry carries AssetsOnly (the list's own,
+        /// K19, or the element type's).
         /// </summary>
         public static bool AllowsSceneObjects(QuetzProperty list)
         {
@@ -402,6 +445,11 @@ namespace PD.QuetzInspector.Editor.Values.Lists
             }
             finally
             {
+                if (ran && list.SerializedProperty != null)
+                {
+                    MoveMissingSlots(list, list.SerializedProperty.propertyPath, op);
+                }
+
                 Finish(list, true, ran);
             }
         }

@@ -322,6 +322,79 @@ namespace PD.QuetzInspector.Editor.Drawing
         }
     }
 
+    /// <summary>How a nested IMGUI editor starts (Decisions.md, K30): with the host's state, or with Odin's state for a boxed or a foldout inline editor.</summary>
+    internal enum NestedEditorStart
+    {
+        Host,
+        Boxed,
+        Foldout
+    }
+
+    /// <summary>
+    /// The whole editor GUI state a nested IMGUI editor can change (label and field width, indent, GUI.enabled, the three GUI colours, hierarchy
+    /// and wide mode), restored as one when the scope ends. A boxed start resets the widths to Unity's defaults (150 and 50 with hierarchy mode
+    /// off), the indent to 0 and both modes to off; a foldout start turns wide mode off and keeps the rest; GUI.enabled and the colours stay the
+    /// host's.
+    /// </summary>
+    internal readonly struct EditorStateScope : IDisposable
+    {
+        private readonly float labelWidth;
+        private readonly float fieldWidth;
+        private readonly int indent;
+        private readonly bool enabled;
+        private readonly Color color;
+        private readonly Color contentColor;
+        private readonly Color backgroundColor;
+        private readonly bool hierarchyMode;
+        private readonly bool wideMode;
+        private readonly bool active;
+
+        public EditorStateScope(NestedEditorStart start)
+        {
+            labelWidth = EditorGUIUtility.labelWidth;
+            fieldWidth = EditorGUIUtility.fieldWidth;
+            indent = EditorGUI.indentLevel;
+            enabled = GUI.enabled;
+            color = GUI.color;
+            contentColor = GUI.contentColor;
+            backgroundColor = GUI.backgroundColor;
+            hierarchyMode = EditorGUIUtility.hierarchyMode;
+            wideMode = EditorGUIUtility.wideMode;
+            active = true;
+            switch (start)
+            {
+                case NestedEditorStart.Boxed:
+                    EditorGUIUtility.hierarchyMode = false;
+                    EditorGUIUtility.wideMode = false;
+                    EditorGUIUtility.labelWidth = 0f;
+                    EditorGUIUtility.fieldWidth = 0f;
+                    EditorGUI.indentLevel = 0;
+                    break;
+                case NestedEditorStart.Foldout:
+                    EditorGUIUtility.wideMode = false;
+                    break;
+            }
+        }
+
+        public void Dispose()
+        {
+            if (!active)
+            {
+                return;
+            }
+
+            EditorGUIUtility.hierarchyMode = hierarchyMode;
+            EditorGUIUtility.wideMode = wideMode;
+            EditorGUIUtility.labelWidth = labelWidth;
+            EditorGUIUtility.fieldWidth = fieldWidth;
+            EditorGUI.indentLevel = indent;
+            GUI.enabled = enabled;
+            GUI.color = color;
+            GUI.contentColor = contentColor;
+            GUI.backgroundColor = backgroundColor;
+        }
+    }
+
     internal readonly struct HierarchyModeScope : IDisposable
     {
         private readonly bool previous;

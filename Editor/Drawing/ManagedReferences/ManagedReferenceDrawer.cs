@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using PD.QuetzInspector.Editor.Drawing.Lists;
 using PD.QuetzInspector.Editor.Drawing.Messages;
 using PD.QuetzInspector.Editor.Popups;
 using PD.QuetzInspector.Editor.State;
@@ -387,6 +388,9 @@ namespace PD.QuetzInspector.Editor.Drawing.ManagedReferences
                 {
                     DrawTypeCell(node, info, type, picker && node.State.Editable);
                 }
+
+                // With the GUI disabled Unity calls no menu hook (Spikes.md, SP1): the header shows its menu itself, Change Type disabled (Q33).
+                PropertyMenuHook.ShowDisabled(node, row);
             }
         }
 

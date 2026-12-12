@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using PD.QuetzInspector.Editor.Drawing.Tables;
 using PD.QuetzInspector.Editor.Popups;
 using PD.QuetzInspector.Editor.State;
 using PD.QuetzInspector.Editor.Tree;
@@ -12,8 +13,8 @@ using UnityEngine;
 namespace PD.QuetzInspector.Editor.Drawing.Lists
 {
     /// <summary>
-    /// The parts of a list header a drawer asks for: a table's header has no paging and no search field, and is Flush: its table's block carries
-    /// the margins, so the header row has none of its own.
+    /// The parts of a list header a drawer asks for: a table's header has no paging and no search field, has the toggle that draws it as a list
+    /// (Decisions.md, K36), and is Flush: its table's block carries the margins, so the header row has none of its own.
     /// </summary>
     [Flags]
     internal enum ListHeaderParts
@@ -26,6 +27,7 @@ namespace PD.QuetzInspector.Editor.Drawing.Lists
         Paging = 16,
         Add = 32,
         Flush = 64,
+        TableToggle = 128,
         All = Foldout | Search | Count | TitleBar | Paging | Add
     }
 
@@ -41,7 +43,10 @@ namespace PD.QuetzInspector.Editor.Drawing.Lists
     /// 0's owner inside InvokeGuard and the project-callback scope, so an entry it adds is rebuilt without running the list's handlers (K26).
     /// '+' asks ListOperations for an Add; on a [SerializeReference] list without a custom add it opens the type picker first and adds only on
     /// a pick (Q13), unless AddCopiesLastElement copies each target's last element (Q14). The header's own fields (search, page, the project's
-    /// title bar) are never drawn as mixed, whatever BeginProperty says about the list's elements.
+    /// title bar) are never drawn as mixed, whatever BeginProperty says about the list's elements, and while one of them has the keyboard focus
+    /// the commands Duplicate, Delete, SoftDelete, Copy and Paste do nothing to the list, as on a row (Q15, RowCommands); a text field being
+    /// edited keeps its own Copy, Paste and Delete. A context click on a header drawn with the GUI disabled shows Quetz's items disabled
+    /// (PropertyMenuHook).
     /// </summary>
     internal static class ListHeader
     {
@@ -100,11 +105,17 @@ namespace PD.QuetzInspector.Editor.Drawing.Lists
                     info.HeaderRect = rect;
                 }
 
+                // Q15: before the list's property scope can act on a command aimed at the header's fields; the bounds are the previous event's.
+                RowCommands.Before(info.HeaderFirstControl, info.HeaderLastControl);
+                EventType beforeFields = Event.current.type;
+                int firstControl;
+                int lastControl;
                 using (IndentScope.Set(0))
                 using (PropertyMenuHook.Track(list, rect))
                 using (PropertyScope scope = new PropertyScope(rect, label ?? GUIContent.none, property))
                 {
                     DrawTitle(list, settings, scope.Label, (parts & ListHeaderParts.Foldout) != 0);
+                    firstControl = GUIUtility.GetControlID(FocusType.Passive);
 
                     // BeginProperty shows a list whose elements differ between the targets as mixed; the header's own fields are not its value.
                     using (new MixedValueScope(false))
@@ -130,6 +141,11 @@ namespace PD.QuetzInspector.Editor.Drawing.Lists
                             DrawTitleBar(list, settings.OnTitleBarGUI);
                         }
 
+                        if ((parts & ListHeaderParts.TableToggle) != 0)
+                        {
+                            TableListDrawer.DrawToggle(list);
+                        }
+
                         if ((parts & ListHeaderParts.Add) != 0 && settings.AddVisible(state.OwnEnabled && state.Editable) && !info.Filtering)
                         {
                             plusContent.image = plusIcon.Image;
@@ -139,8 +155,14 @@ namespace PD.QuetzInspector.Editor.Drawing.Lists
                             }
                         }
                     }
+
+                    lastControl = GUIUtility.GetControlID(FocusType.Passive);
+                    PropertyMenuHook.ShowDisabled(list, rect);
                 }
 
+                RowCommands.After(beforeFields, firstControl, lastControl);
+                info.HeaderFirstControl = firstControl;
+                info.HeaderLastControl = lastControl;
                 return rect;
             }
         }

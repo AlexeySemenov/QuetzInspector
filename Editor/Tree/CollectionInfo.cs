@@ -8,11 +8,13 @@ namespace PD.QuetzInspector.Editor.Tree
 {
     /// <summary>
     /// What a list node keeps between frames: its settings, its element type, Unity's Array.size property (found once) and the size its
-    /// children were built with (ShapeCheck). Partial: the list drawer keeps its own per-node state in its own part.
+    /// children were built with (ShapeCheck). A table keeps its own settings too, and draws with their list form while its header's toggle shows
+    /// it as a list (Decisions.md, K36). Partial: the list drawer keeps its own per-node state in its own part.
     /// </summary>
     internal sealed partial class ListInfo
     {
-        public readonly ListSettings Settings;
+        /// <summary>A table's own settings; null for a list.</summary>
+        public readonly ListSettings TableSettings;
 
         /// <summary>The declared element type; null for a native array Unity serializes without a managed field.</summary>
         public readonly Type ElementType;
@@ -28,8 +30,24 @@ namespace PD.QuetzInspector.Editor.Tree
         public ListInfo(ListSettings settings, Type elementType, SerializedProperty sizeProperty)
         {
             Settings = settings;
+            TableSettings = settings.IsTable ? settings : null;
             ElementType = elementType;
             SizeProperty = sizeProperty;
+        }
+
+        /// <summary>The settings the list draws with: its member's, or a table's list form while the table is drawn as a list.</summary>
+        public ListSettings Settings { get; private set; }
+
+        /// <summary>A table drawn as a list (its header's toggle).</summary>
+        public bool IsTableAsList => TableSettings != null && !Settings.IsTable;
+
+        /// <summary>Draws a table as a list or as a table from now on; a no-op for a list.</summary>
+        public void SetTableAsList(bool asList)
+        {
+            if (TableSettings != null)
+            {
+                Settings = asList ? TableSettings.ListForm : TableSettings;
+            }
         }
 
         /// <summary>The next Layout takes the current size as the baseline without reporting it (Decisions.md, K26).</summary>

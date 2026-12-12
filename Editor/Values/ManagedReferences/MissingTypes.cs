@@ -12,32 +12,39 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
     /// fingerprint moves; read only, nothing is cleared or written. Unity keeps such a reference's data but shows its slot as a null reference
     /// (SerializedProperty and JSON alike read id -2; Spikes.md, SP5), so the slot is located in the asset's text: the field or registry entry
     /// that holds the missing id, a slot inside another reference's data placed under every path that holds that reference. A target that is
-    /// not a text-serialized asset has no located slot.
+    /// not a text-serialized asset has no located slot. The text is the state at the last save, so each located slot keeps its missing id and
+    /// follows Quetz's own writes until the file is written again (an undo or a redo reads the file again): a type picked for a slot forgets
+    /// it, and so does a list operation that removes its element or changes its index (a move, an insert or a remove before it): Unity keeps a
+    /// missing type's data only in a slot that stays where it was, and the next save writes null in its place (Decisions.md, D18). A slot whose
+    /// id Unity no longer reports missing is dropped.
     /// </summary>
     internal sealed class MissingTypes
     {
         private static readonly Dictionary<string, CachedFile> files = new Dictionary<string, CachedFile>();
 
-        private Dictionary<string, string>[] slots = Array.Empty<Dictionary<string, string>>();
+        private Located[] slots = Array.Empty<Located>();
 
         /// <summary>Whether any target has a located slot.</summary>
         public bool Any { get; private set; }
 
-        /// <summary>Reads the targets' missing types again.</summary>
-        public void Refresh(QuetzPropertyTree tree)
+        /// <summary>
+        /// Reads the targets' missing types again; a target whose file was not written since keeps its slots as Quetz's writes left them, unless
+        /// <paramref name="reread"/> (after an undo or a redo, which may bring a slot's data back): then the file is read again.
+        /// </summary>
+        public void Refresh(QuetzPropertyTree tree, bool reread)
         {
             Object[] targets = tree.Targets;
             if (slots.Length != targets.Length)
             {
-                slots = new Dictionary<string, string>[targets.Length];
+                slots = new Located[targets.Length];
             }
 
-            Any = false;
             for (int i = 0; i < targets.Length; i++)
             {
-                slots[i] = Locate(targets[i]);
-                Any |= slots[i] != null;
+                slots[i] = Locate(targets[i], reread ? null : slots[i]);
             }
+
+            UpdateAny();
         }
 
         /// <summary>
@@ -51,7 +58,108 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
                 return null;
             }
 
-            return slots[target].TryGetValue(propertyPath, out string message) ? message : null;
+            return slots[target].ByPath.TryGetValue(propertyPath, out Slot slot) ? slot.Message : null;
+        }
+
+        /// <summary>Quetz wrote a picked type into the reference at <paramref name="propertyPath"/> on every target: it and the slots inside it hold no missing type.</summary>
+        public void ForgetSlot(string propertyPath)
+        {
+            if (!Any || propertyPath == null)
+            {
+                return;
+            }
+
+            string inside = propertyPath + ".";
+            Rewrite(path => path == propertyPath || path.StartsWith(inside, StringComparison.Ordinal) ? null : path);
+        }
+
+        /// <summary>Quetz removed element <paramref name="index"/> of the list at <paramref name="listPath"/> on every target: it and every later one lose theirs.</summary>
+        public void RemoveElement(string listPath, int index)
+        {
+            DropElements(listPath, k => k >= index);
+        }
+
+        /// <summary>Quetz inserted an element at <paramref name="index"/> of the list at <paramref name="listPath"/> on every target: the elements it moved lose theirs.</summary>
+        public void InsertElement(string listPath, int index)
+        {
+            DropElements(listPath, k => k >= index);
+        }
+
+        /// <summary>Quetz moved element <paramref name="from"/> of the list at <paramref name="listPath"/> to <paramref name="to"/>: every element between loses its slots.</summary>
+        public void MoveElement(string listPath, int from, int to)
+        {
+            int low = Math.Min(from, to);
+            int high = Math.Max(from, to);
+            DropElements(listPath, k => k >= low && k <= high);
+        }
+
+        /// <summary>Quetz cut the list at <paramref name="listPath"/> to <paramref name="size"/> elements on every target (Clear: 0).</summary>
+        public void Truncate(string listPath, int size)
+        {
+            DropElements(listPath, k => k >= size);
+        }
+
+        /// <summary>Drops the slots inside the elements of a list whose index <paramref name="dropped"/> accepts.</summary>
+        private void DropElements(string listPath, Func<int, bool> dropped)
+        {
+            if (!Any || listPath == null)
+            {
+                return;
+            }
+
+            string prefix = listPath + ".Array.data[";
+            Rewrite(path =>
+            {
+                if (!path.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    return path;
+                }
+
+                int close = path.IndexOf(']', prefix.Length);
+                if (close < 0 || !int.TryParse(path.Substring(prefix.Length, close - prefix.Length), System.Globalization.NumberStyles.Integer,
+                        System.Globalization.CultureInfo.InvariantCulture, out int index))
+                {
+                    return path;
+                }
+
+                return dropped(index) ? null : path;
+            });
+        }
+
+        /// <summary>Gives every located slot of every target the path <paramref name="rename"/> returns; null drops the slot.</summary>
+        private void Rewrite(Func<string, string> rename)
+        {
+            for (int i = 0; i < slots.Length; i++)
+            {
+                Located located = slots[i];
+                if (located == null)
+                {
+                    continue;
+                }
+
+                Dictionary<string, Slot> moved = new Dictionary<string, Slot>(StringComparer.Ordinal);
+                foreach (KeyValuePair<string, Slot> pair in located.ByPath)
+                {
+                    string path = rename(pair.Key);
+                    if (path != null)
+                    {
+                        moved[path] = pair.Value;
+                    }
+                }
+
+                located.ByPath = moved;
+            }
+
+            UpdateAny();
+        }
+
+        private void UpdateAny()
+        {
+            Any = false;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                Any |= slots[i] != null && slots[i].ByPath.Count > 0;
+            }
         }
 
         /// <summary>"Missing type &lt;namespace.class&gt;, &lt;assembly&gt;: kept as is until another type is picked." (P4-C11).</summary>
@@ -61,7 +169,11 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
             return "Missing type " + type + ", " + missing.assemblyName + ": kept as is until another type is picked.";
         }
 
-        private static Dictionary<string, string> Locate(Object target)
+        /// <summary>
+        /// The located slots of <paramref name="target"/>: <paramref name="previous"/>'s, less the ids no longer missing, while the file is the one
+        /// they were read from; read from the file again otherwise.
+        /// </summary>
+        private static Located Locate(Object target, Located previous)
         {
             if (target == null)
             {
@@ -81,12 +193,18 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
                     return null;
                 }
 
-                Dictionary<string, string> found = new Dictionary<string, string>(StringComparer.Ordinal);
+                if (previous != null && ReferenceEquals(previous.File, file))
+                {
+                    previous.KeepMissing(missing);
+                    return previous;
+                }
+
+                Dictionary<string, Slot> found = new Dictionary<string, Slot>(StringComparer.Ordinal);
                 Dictionary<long, List<string>> paths = null;
                 foreach (ManagedReferenceMissingType entry in missing)
                 {
                     string message = Message(entry);
-                    foreach (Slot slot in file.Slots)
+                    foreach (TextSlot slot in file.Slots)
                     {
                         if (slot.Rid != entry.referenceId)
                         {
@@ -95,7 +213,7 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
 
                         if (slot.OwnerIndex < 0)
                         {
-                            found[slot.Path] = message;
+                            found[slot.Path] = new Slot(entry.referenceId, message);
                             continue;
                         }
 
@@ -110,13 +228,13 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
                         {
                             foreach (string holder in holders)
                             {
-                                found[holder + "." + slot.Path] = message;
+                                found[holder + "." + slot.Path] = new Slot(entry.referenceId, message);
                             }
                         }
                     }
                 }
 
-                return found.Count > 0 ? found : null;
+                return found.Count > 0 ? new Located(file, found) : null;
             }
             catch (Exception exception) when (!InvokeGuard.IsExitGui(exception))
             {
@@ -182,14 +300,70 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
             return true;
         }
 
-        /// <summary>A managed-reference slot in the text: its path (SerializedProperty form), its id, and the registry entry whose data holds it (-1: a field).</summary>
+        /// <summary>A located slot: the missing id it holds and the message of its box.</summary>
         private readonly struct Slot
+        {
+            public readonly long Rid;
+            public readonly string Message;
+
+            public Slot(long rid, string message)
+            {
+                Rid = rid;
+                Message = message;
+            }
+        }
+
+        /// <summary>One target's located slots by their current path, and the parsed file they were read from.</summary>
+        private sealed class Located
+        {
+            public readonly CachedFile File;
+            public Dictionary<string, Slot> ByPath;
+
+            public Located(CachedFile file, Dictionary<string, Slot> byPath)
+            {
+                File = file;
+                ByPath = byPath;
+            }
+
+            /// <summary>Drops the slots whose id is not among <paramref name="missing"/> any more.</summary>
+            public void KeepMissing(ManagedReferenceMissingType[] missing)
+            {
+                List<string> gone = null;
+                foreach (KeyValuePair<string, Slot> pair in ByPath)
+                {
+                    bool still = false;
+                    for (int i = 0; i < missing.Length && !still; i++)
+                    {
+                        still = missing[i].referenceId == pair.Value.Rid;
+                    }
+
+                    if (!still)
+                    {
+                        gone = gone ?? new List<string>();
+                        gone.Add(pair.Key);
+                    }
+                }
+
+                if (gone == null)
+                {
+                    return;
+                }
+
+                foreach (string path in gone)
+                {
+                    ByPath.Remove(path);
+                }
+            }
+        }
+
+        /// <summary>A managed-reference slot in the text: its path (SerializedProperty form), its id, and the registry entry whose data holds it (-1: a field).</summary>
+        private readonly struct TextSlot
         {
             public readonly string Path;
             public readonly long Rid;
             public readonly int OwnerIndex;
 
-            public Slot(string path, long rid, int ownerIndex)
+            public TextSlot(string path, long rid, int ownerIndex)
             {
                 Path = path;
                 Rid = rid;
@@ -207,7 +381,7 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
             private const string EntryData = "].data.";
 
             public readonly DateTime Written;
-            public readonly List<Slot> Slots = new List<Slot>();
+            public readonly List<TextSlot> Slots = new List<TextSlot>();
             public readonly Dictionary<int, long> EntryRids = new Dictionary<int, long>();
 
             private CachedFile(DateTime written)
@@ -344,7 +518,7 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
             {
                 if (!path.StartsWith(Registry, StringComparison.Ordinal))
                 {
-                    Slots.Add(new Slot(path, rid, -1));
+                    Slots.Add(new TextSlot(path, rid, -1));
                     return;
                 }
 
@@ -364,7 +538,7 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
 
                 if (string.CompareOrdinal(path, close, EntryData, 0, EntryData.Length) == 0)
                 {
-                    Slots.Add(new Slot(path.Substring(close + EntryData.Length), rid, entry));
+                    Slots.Add(new TextSlot(path.Substring(close + EntryData.Length), rid, entry));
                 }
             }
 

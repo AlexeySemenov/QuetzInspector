@@ -66,7 +66,7 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
                     PropertyDrawing.DrawChildren(node, context);
                 }
 
-                QuetzLayout.InlineEndCell();
+                QuetzLayout.InlineEndCell(BlockMargins.InlineHostFlushRight(node, EditorGUI.indentLevel));
             }
         }
 

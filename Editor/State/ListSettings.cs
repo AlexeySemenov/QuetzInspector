@@ -15,6 +15,8 @@ namespace PD.QuetzInspector.Editor.State
         private static readonly Dictionary<MemberEntry, ListSettings> cache = new Dictionary<MemberEntry, ListSettings>();
         private static readonly ListSettings plain = new ListSettings(null, false);
 
+        private ListSettings listForm;
+
         private ListSettings(ListDrawerSettingsAttribute attribute, bool isTable)
         {
             IsTable = isTable;
@@ -52,7 +54,24 @@ namespace PD.QuetzInspector.Editor.State
             AddCopiesLastElement = attribute.AddCopiesLastElement;
         }
 
+        /// <summary>
+        /// The list form of a table's settings (Decisions.md, K36): a list with the table's paging, page size, foldout and expansion, its rows
+        /// draggable.
+        /// </summary>
+        private ListSettings(ListSettings table)
+        {
+            ShowPaging = table.ShowPaging;
+            PageSize = table.PageSize;
+            DraggableItems = true;
+            ShowFoldout = table.ShowFoldout;
+            DefaultExpanded = table.DefaultExpanded;
+            ShowIndexLabels = false;
+        }
+
         public bool IsTable { get; }
+
+        /// <summary>The settings a table is drawn with while its header's toggle shows it as a list; the list's own for a list.</summary>
+        public ListSettings ListForm => IsTable ? listForm ??= new ListSettings(this) : this;
 
         public bool ShowPaging { get; }
 

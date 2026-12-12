@@ -7,7 +7,8 @@ namespace PD.QuetzInspector.Editor.Drawing.ManagedReferences
     /// <summary>
     /// Change Type in Unity's property menu of a managed reference's header (Decisions.md, Q33), as a member or as a list row: the header arms
     /// its node when a context click lands on it, and Unity's contextualPropertyMenu, which fires inside the header's property scope (Spikes.md,
-    /// SP1), appends the item for the armed node only. Disabled under ReadOnly; a disabled header gets no menu from Unity at all (SP1).
+    /// SP1), appends the item for the armed node only. Unity calls no hook for a header drawn with the GUI disabled (ReadOnly, a false
+    /// EnableIf): that header shows its menu itself, with Change Type disabled (PropertyMenuHook.ShowDisabled).
     /// </summary>
     internal static class ManagedReferenceMenu
     {

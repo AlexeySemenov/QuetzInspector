@@ -21,6 +21,10 @@ namespace PD.QuetzInspector.Editor.Diagnostics
         private static readonly MethodInfo findForObject = FindLookup("FindCustomEditorType", typeof(Object));
         private static readonly MethodInfo findForType = FindLookup("FindCustomEditorTypeByType", typeof(Type));
 
+        /// <summary>
+        /// The editor that draws the objects: Unity's pick, or <see cref="Default"/> for several objects whose type has a single-object
+        /// editor of its own, which Quetz's fallback editor leaves to Unity's default inspector (Decisions.md, K37).
+        /// </summary>
         public static string Resolve(Object[] targets)
         {
             if (targets == null || targets.Length == 0 || targets[0] == null)
@@ -28,7 +32,32 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 return Unknown;
             }
 
-            return Invoke(findForObject, targets[0], targets.Length > 1);
+            return LeavesPairToUnity(targets) ? Default : Invoke(findForObject, targets[0], targets.Length > 1);
+        }
+
+        /// <summary>
+        /// Several objects whose type has an editor of its own that edits one object at a time, where Unity picks a Quetz fallback editor for
+        /// the selection only because that editor can edit several. Without the fallback Unity would draw its default inspector (Decisions.md,
+        /// K37).
+        /// </summary>
+        public static bool LeavesPairToUnity(Object[] targets)
+        {
+            if (targets == null || targets.Length < 2 || targets[0] == null)
+            {
+                return false;
+            }
+
+            if (!TryLookup(findForObject, targets[0], false, out Type single) || single == null || IsFallback(single))
+            {
+                return false;
+            }
+
+            return TryLookup(findForObject, targets[0], true, out Type multiple) && multiple != null && IsFallback(multiple);
+        }
+
+        private static bool IsFallback(Type editorType)
+        {
+            return editorType == typeof(Editors.QuetzMonoBehaviourFallbackEditor) || editorType == typeof(Editors.QuetzScriptableObjectFallbackEditor);
         }
 
         public static string ResolveForType(Type type)

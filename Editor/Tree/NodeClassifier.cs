@@ -237,6 +237,11 @@ namespace PD.QuetzInspector.Editor.Tree
                     node.Kind = PropertyKind.RectFoldout;
                     return;
                 case SerializedPropertyType.Generic:
+                case SerializedPropertyType.BoundsInt:
+                case SerializedPropertyType.Bounds:
+                case SerializedPropertyType.RectInt:
+                case SerializedPropertyType.Hash128:
+                    // Odin draws Unity's bound and hash structs as foldout composites over their serialized children (Decisions.md, L30).
                     node.Kind = PropertyKind.Composite;
                     node.IsInline = node.Member != null && node.Member.HasAttribute<InlinePropertyAttribute>();
                     return;
@@ -268,7 +273,10 @@ namespace PD.QuetzInspector.Editor.Tree
             return GoldenMasterKinds.Value;
         }
 
-        /// <summary>The declared type of a native serialized child that has no managed field, from Unity's property type.</summary>
+        /// <summary>
+        /// The declared type of a native serialized child that has no managed field, from Unity's property type. A native byte reads as an
+        /// int, as Odin draws and records Hash128's bytes (Decisions.md, L30).
+        /// </summary>
         public static Type NativeValueType(SerializedProperty property)
         {
             switch (property.propertyType)
@@ -286,8 +294,6 @@ namespace PD.QuetzInspector.Editor.Tree
                             return typeof(short);
                         case "ushort":
                             return typeof(ushort);
-                        case "byte":
-                            return typeof(byte);
                         case "sbyte":
                             return typeof(sbyte);
                         default:

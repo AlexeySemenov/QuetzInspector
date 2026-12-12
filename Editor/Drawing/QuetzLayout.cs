@@ -98,10 +98,10 @@ namespace PD.QuetzInspector.Editor.Drawing
             return GUILayoutUtility.GetRect(width, width, LineHeight, LineHeight, flushSides > 0 ? QuetzStyles.InlineLabelCellFlush : QuetzStyles.InlineLabelCell);
         }
 
-        /// <summary>The zero-width end cell of an InlineProperty host, with the host's right margin.</summary>
-        public static void InlineEndCell()
+        /// <summary>The zero-width end cell of an InlineProperty host, with the host's right margin; none when <paramref name="flushRight"/>.</summary>
+        public static void InlineEndCell(bool flushRight = false)
         {
-            GUILayoutUtility.GetRect(0f, 0f, 0f, 0f, flushSides > 0 ? QuetzStyles.InlineEndCellFlush : QuetzStyles.InlineEndCell);
+            GUILayoutUtility.GetRect(0f, 0f, 0f, 0f, flushSides > 0 || flushRight ? QuetzStyles.InlineEndCellFlush : QuetzStyles.InlineEndCell);
         }
 
         /// <summary>The rect under the active overrides, applied from the outermost: a pin sets x and width, a map shifts and widens them.</summary>

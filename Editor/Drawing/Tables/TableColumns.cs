@@ -10,7 +10,8 @@ namespace PD.QuetzInspector.Editor.Drawing.Tables
 {
     /// <summary>
     /// A table's columns (Decisions.md, L26): one per child of the first row's element, titled with the child's label, or one untitled column
-    /// for an element without members (a string, an object), as Odin's header shows them; then the remove column while rows can be removed.
+    /// for an element without members (a string, an object, a class with no serialized member), as Odin's header shows them; then the remove
+    /// column while rows can be removed. Unity's header takes no empty set of columns, so a table always has one.
     /// The header is Unity's MultiColumnHeader over a MultiColumnHeaderState kept per list path for the tree's lifetime, beside the tree's
     /// other list state (Decisions.md, K34), so a rebuilt node finds its widths again. Widths can be dragged, are never saved, and are scaled
     /// every frame so the member columns fill the table beside the remove column.
@@ -100,6 +101,12 @@ namespace PD.QuetzInspector.Editor.Drawing.Tables
             return element.Kind == PropertyKind.Composite;
         }
 
+        /// <summary>Whether the first row gives the table member columns: a composite with at least one child; otherwise one untitled column.</summary>
+        private static bool HasMemberColumns(QuetzProperty first)
+        {
+            return HasMembers(first) && first.Children.Count > 0;
+        }
+
         /// <summary>
         /// Scales the member columns so they fill <paramref name="width"/> beside the remove column, keeping the proportions a drag left, and
         /// places them from <paramref name="x"/>.
@@ -156,7 +163,7 @@ namespace PD.QuetzInspector.Editor.Drawing.Tables
                 return false;
             }
 
-            if (!HasMembers(first))
+            if (!HasMemberColumns(first))
             {
                 return titles.Length == 1 && titles[0].Length == 0;
             }
@@ -180,7 +187,7 @@ namespace PD.QuetzInspector.Editor.Drawing.Tables
 
         private static string[] TitlesOf(QuetzProperty first)
         {
-            if (!HasMembers(first))
+            if (!HasMemberColumns(first))
             {
                 return new string[] { string.Empty };
             }

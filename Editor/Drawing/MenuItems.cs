@@ -4,24 +4,29 @@ using System.Reflection;
 using PD.QuetzInspector.Editor.Resolvers;
 using PD.QuetzInspector.Editor.State;
 using PD.QuetzInspector.Editor.Tree;
+using PD.QuetzInspector.Editor.Values.Lists;
 using UnityEditor;
 using UnityEngine;
 
 namespace PD.QuetzInspector.Editor.Drawing
 {
     /// <summary>
-    /// Quetz's own context-menu items (Decisions.md, Q33), appended to Unity's property menu: on a list header Set Collection Size, a separator
-    /// and Clear Collection (disabled while the list is empty); on a managed reference, as a member or as a list row, Change Type (disabled under
+    /// Quetz's own context-menu items (Decisions.md, Q33), appended to Unity's property menu: on a list header Set Collection Size, Paste Element
+    /// while Quetz's clipboard holds an element the list takes (K35), a separator and Clear Collection (disabled while the list is empty); on a
+    /// managed reference, as a member or as a list row, Change Type (disabled under
     /// ReadOnly). A list whose structure belongs to the project (a void CustomAddFunction or a CustomRemoveElementFunction, K28) offers Set
-    /// Collection Size disabled, named after that function as Odin names it. Customize Type, Resolve type conflict and Open in new inspector are
-    /// not offered (D7), nor Change Type on a list header or a row's vector presets (D20). The recorder writes the same texts, in the form of
-    /// GenericMenuReader.
+    /// Collection Size disabled, named after that function as Odin names it, and Paste Element disabled (D23). Customize Type, Resolve type
+    /// conflict and Open in new inspector are
+    /// not offered (D7), nor Change Type on a list header or a row's vector presets (D20). A header or reference drawn with the GUI disabled
+    /// shows every item of its own disabled (PropertyMenuHook). The recorder writes the same texts, in the form of GenericMenuReader, except Paste
+    /// Element: it depends on the clipboard, which neither dumper fixes.
     /// </summary>
     internal static class MenuItems
     {
         public const string SetCollectionSize = "Set Collection Size";
         public const string ClearCollection = "Clear Collection";
         public const string ChangeType = "Change Type";
+        public const string PasteElement = "Paste Element";
 
         private const string RecordSeparator = "---";
         private const string RecordDisabled = " (disabled)";
@@ -35,15 +40,20 @@ namespace PD.QuetzInspector.Editor.Drawing
             return DisabledBy(list) != null;
         }
 
-        /// <summary>The header items as the recorder writes them.</summary>
+        /// <summary>The header items as the recorder writes them; all disabled when the header was drawn with the GUI disabled.</summary>
         public static string[] ListHeaderRecord(QuetzProperty list)
         {
             string setSize = SetSizeText(list, out bool setSizeEnabled);
-            bool clearEnabled = HasRows(list);
+            bool drawnEnabled = !DrewDisabled(list.State);
+            setSizeEnabled &= drawnEnabled;
+            bool clearEnabled = drawnEnabled && HasRows(list);
             return new[] { setSizeEnabled ? setSize : setSize + RecordDisabled, RecordSeparator, clearEnabled ? ClearCollection : ClearCollection + RecordDisabled };
         }
 
-        /// <summary>A row's items as the recorder writes them: Change Type on a managed-reference element, nothing on any other row.</summary>
+        /// <summary>
+        /// A row's items as the recorder writes them: Change Type on a managed-reference element (disabled under ReadOnly or a disabled GUI),
+        /// nothing on any other row.
+        /// </summary>
         public static string[] RowRecord(QuetzProperty element)
         {
             if (element.Kind != PropertyKind.ManagedReference)
@@ -51,11 +61,21 @@ namespace PD.QuetzInspector.Editor.Drawing
                 return Array.Empty<string>();
             }
 
-            return new[] { element.State.Editable ? ChangeType : ChangeType + RecordDisabled };
+            return new[] { element.State.Editable && !DrewDisabled(element.State) ? ChangeType : ChangeType + RecordDisabled };
         }
 
-        /// <summary>The header items, appended to Unity's menu after a separator; a null action leaves its item disabled.</summary>
-        public static void AppendListHeader(GenericMenu menu, QuetzProperty list, GenericMenu.MenuFunction setSize, GenericMenu.MenuFunction clear)
+        /// <summary>Whether the node drew with the GUI disabled. A hidden node does not draw, so its recorded GUI state says nothing about its menu.</summary>
+        private static bool DrewDisabled(PropertyState state)
+        {
+            return state.Visible && !state.GuiEnabled;
+        }
+
+        /// <summary>
+        /// The header items, appended to Unity's menu after a separator; a null action leaves its item disabled. Paste Element follows Set Collection
+        /// Size while the clipboard holds an element the list takes, as Odin's does; it is disabled on a list whose structure belongs to the project.
+        /// </summary>
+        public static void AppendListHeader(GenericMenu menu, QuetzProperty list, GenericMenu.MenuFunction setSize, GenericMenu.MenuFunction paste,
+            GenericMenu.MenuFunction clear)
         {
             string text = SetSizeText(list, out bool setSizeEnabled);
             if (menu.GetItemCount() > 0)
@@ -64,6 +84,11 @@ namespace PD.QuetzInspector.Editor.Drawing
             }
 
             Add(menu, text, setSizeEnabled ? setSize : null);
+            if (ListClipboard.CanPaste(list))
+            {
+                Add(menu, PasteElement, setSizeEnabled ? paste : null);
+            }
+
             menu.AddSeparator(string.Empty);
             Add(menu, ClearCollection, HasRows(list) ? clear : null);
         }
