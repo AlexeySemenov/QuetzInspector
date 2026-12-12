@@ -1,0 +1,92 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &845137442397373787
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2367573490315843393}
+  - component: {fileID: 8848730226251776989}
+  m_Layer: 0
+  m_Name: QuetzBoundsFixture
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2367573490315843393
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 845137442397373787}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &8848730226251776989
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 845137442397373787}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e1dbf1d090b6407abbadfefc354cd7b8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzBoundsFixture
+  cells:
+    m_Position: {x: 1, y: 0, z: -2}
+    m_Size: {x: 3, y: 2, z: 5}
+  volume:
+    m_Center: {x: 0, y: 0.5, z: 0}
+    m_Extent: {x: 1, y: 0.5, z: 2}
+  area:
+    x: 2
+    y: 1
+    width: 6
+    height: 3
+  hash:
+    serializedVersion: 2
+    Hash: ddf76879efcce1b0ae0b073091e1d29d
+  cellSize: 0.1
+  regions:
+  - label: Front
+    cells:
+      m_Position: {x: 0, y: 0, z: 0}
+      m_Size: {x: 4, y: 1, z: 2}
+    volume:
+      m_Center: {x: 1, y: 1, z: 1}
+      m_Extent: {x: 0.5, y: 1, z: 1.5}
+    area:
+      x: 0
+      y: 0
+      width: 4
+      height: 2
+    hash:
+      serializedVersion: 2
+      Hash: b10ae2683b8b7c7afe13b55215c004ad
+  - label: Back
+    cells:
+      m_Position: {x: 0, y: 0, z: 0}
+      m_Size: {x: 0, y: 0, z: 0}
+    volume:
+      m_Center: {x: 0, y: 0, z: 0}
+      m_Extent: {x: 0, y: 0, z: 0}
+    area:
+      x: 0
+      y: 0
+      width: 0
+      height: 0
+    hash:
+      serializedVersion: 2
+      Hash: 00000000000000000000000000000000

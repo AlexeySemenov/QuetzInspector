@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b64816267c1946d38b8326af7163fde7, type: 3}
+  m_Name: QuetzPreviewRowFixture
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzPreviewRowFixture
+  icon: {fileID: 10905, guid: 0000000000000000f000000000000000, type: 0}
+  emptyIcon: {fileID: 0}
+  deltas: 0a000000fbffffff
+  rows:
+  - title: First
+    icon: {fileID: 0}
+    share: 0.5
+    color: {r: 0.8, g: 0.4, b: 0.1, a: 1}
+    steps: 0100000002000000
+  - title: Second
+    icon: {fileID: 10905, guid: 0000000000000000f000000000000000, type: 0}
+    share: 0.25
+    color: {r: 0.2, g: 0.5, b: 0.9, a: 1}
+    steps: 
