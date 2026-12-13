@@ -25,6 +25,7 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
             Rect header = QuetzLayout.FieldRow(QuetzLayout.LineHeight);
             bool expanded = node.State.Expanded;
             bool next;
+            bool hierarchy = EditorGUIUtility.hierarchyMode && !IsInRow(node);
             SerializedProperty property = node.SerializedProperty;
             if (property != null)
             {
@@ -33,6 +34,7 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
                 using (PropertyScope scope = new PropertyScope(header, label, property))
                 {
                     using (new ForceEnabledScope(true))
+                    using (new HierarchyModeScope(hierarchy))
                     {
                         next = EditorGUI.Foldout(header, expanded, scope.Label, true);
                     }
@@ -41,6 +43,7 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
             else
             {
                 using (new ForceEnabledScope(true))
+                using (new HierarchyModeScope(hierarchy))
                 {
                     next = EditorGUI.Foldout(header, expanded, label, true);
                 }
@@ -66,6 +69,23 @@ namespace PD.QuetzInspector.Editor.Drawing.Terminals
             {
                 PropertyDrawing.DrawChildren(node, context);
             }
+        }
+
+        /// <summary>
+        /// Whether the node is drawn in a list's row, at any depth, also through an inline editor. There the arrow stands inside the header, as
+        /// Odin's does: in Unity's hierarchy mode it would stand left of it, in the cell of the row's drag handle.
+        /// </summary>
+        private static bool IsInRow(QuetzProperty node)
+        {
+            for (QuetzProperty current = node; current != null; current = current.Parent ?? current.Tree.Host?.Node)
+            {
+                if (current.ElementOf != null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 }
