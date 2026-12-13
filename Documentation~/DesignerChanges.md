@@ -51,7 +51,20 @@ screenshot.
 - To copy an element, right-click its row and choose *Copy*, then right-click the list's header and choose *Paste
   Element*. It adds the copy at the end.
 - Dropping an asset on a list header always appends it at the end (D3).
-- A row cannot be dragged from one list into another (D19).
+- A row dragged by its handle onto another list moves there; hold Ctrl when you let go to copy it. It works between
+  components and between Inspector windows, and one Ctrl+Z restores both lists (D19). What to know:
+  - the line shows where the row will land; on another list's header, or on a closed list, it goes to the end, and a
+    frame around the header shows that; on the header of its own open list it goes above the first row shown;
+  - rest the row on the title of a closed list for a moment and the list opens, so that you can aim between its rows;
+  - the forbidden cursor means that no list there takes the row: it has another type, is read-only, filtered, shown as
+    a table, or managed by the project's code; let go there, or press Escape, and nothing changes;
+  - an entry of a catalog that keeps its entries in its own file stays in the catalog, and the other list gets a link
+    to the same entry, not a duplicate (another catalog may make its own copy of it);
+  - between a prefab and its instance, its variant or a prefab that contains it, a row can only be copied, with Ctrl;
+  - a list takes only rows of its own type, and a scene object does not go into an asset;
+  - a list that holds a *Missing* reference takes no rows, and that row cannot leave it, because its data would be
+    lost;
+  - types without inspector attributes show Unity's lists, which neither give nor take such a row.
 - A managed-reference foldout stays clickable when the field is disabled (D4).
 - An empty element in a list whose elements are drawn completely hidden gets a visible object-field row (D8).
 - An empty list that the code shares with another field (an `Array.Empty` default, for example) looks like any other

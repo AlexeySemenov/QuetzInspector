@@ -899,14 +899,16 @@ four rows of eight, fits `max(1, floor(W / widest))` buttons per row ([L18](#l18
   and on a list or element type with `AssetsOnly`.
 - A drop on the header of a non-empty list always appends at the end with the Copy cursor, whether the list is collapsed
   or expanded. This is departure [D3](#departures-from-odin).
-- A row dragged from another list is refused, departure [D19](#departures-from-odin).
+- A row dragged from another list moves there, or is copied with Control ([K38](#k38)). What differs from Odin is departure
+  [D19](#departures-from-odin).
 - A list whose structure belongs to the project refuses every drop, departure [D23](#departures-from-odin)
   ([K28](#k28)).
 
-**Left.** Scripts cannot answer these: a row drag under Odin waits for a real mouse ([O11](#later-observations)).
+**Left.** For a real mouse:
 
-- A real-mouse drop on the header of a non-empty list, and on the title of a collapsed one.
-- Drags between lists in Odin.
+- A drop on the header of a non-empty list, and on the title of a collapsed one.
+- A row dragged between lists in Odin was answered by script ([O19](#later-observations)), but not for Control, for two
+  windows, and for what follows Escape or a release outside every list.
 
 ### Q31
 
@@ -1147,13 +1149,15 @@ Unity's Delete under Odin with undo recorded by Odin, and the real right-click m
 
 Observed on 2026-12-11 on Unity 6000.3.20f1 (O9 to O16) and on 2026-12-12 on Unity 2022.3.62f2 with Odin Validator
 installed (O17, O18, and O9 and O16 again), with Odin 3.3.1.13, the same public API and synthetic events, `Draw(true)`
-throughout. Trees ran on in-memory copies, catalogs on copied assets that were deleted afterwards.
+throughout. Trees ran on in-memory copies, catalogs on copied assets that were deleted afterwards. O19 was observed on
+2026-12-13 on 6000.3, with Unity's own `DragAndDrop.StartDrag` replaced in memory for the run, so that no native drag
+started: the events a real drag sends were sent by script.
 
 | Id | Question | Odin | Decides |
 |---|---|---|---|
 | O9 | How are `BoundsInt`, `Bounds`, `RectInt` and `Hash128` drawn? | All four are foldout composites, 18 px closed. Open: `BoundsInt` is 58 px, a `Position` and a `Size` row of three ints; `Bounds` is 58 px, a `Center` and an `Extent` row of three floats; `RectInt` is 98 px, four int rows; `Hash128` is 338 px, sixteen int rows, one per byte. In a variant that overrides one component, only that component carries the prefab mark. The same on 2022.3 | [L30](#l30) |
 | O10 | `Copy` and `Paste Element` | `Paste Element` shows on a list header when the clipboard's value fits the element type; text in the system copy buffer counts as a string. It appends a deep copy, a managed reference under a new id, to the first target only, in one undo step. A project's void add function is not called, even where `Set Collection Size` is disabled for it | [K35](#k35), [D23](#departures-from-odin) |
-| O11 | `Set Collection Size`, and a row drag with its undo | Not answered by script. The dialogue is a 300 × 56 drop-down that closes before synthetic keys reach it, and a synthetic row drag starts a native drag loop that waits for a real mouse | [Q13](#q13), [Q15](#q15), [Q30](#q30) |
+| O11 | `Set Collection Size`, and a row drag with its undo | Not answered by script. The dialogue is a 300 × 56 drop-down that closes before synthetic keys reach it, and a synthetic row drag starts a native drag loop that waits for a real mouse (worked around in O19) | [Q13](#q13), [Q15](#q15), [Q30](#q30) |
 | O12 | Pages after the first | The next-page button opens page 2, laid out like page 1 with that page's elements: a 12-element list with pages of 10 is 72 px, its rows at 25 and 50. The toggle beside the page controls shows every row on one page and back; it opens no element | [L20](#l20), [K34](#k34) |
 | O13 | The toggle in a table's header | A 22 px cell left of `+`, on every table, empty ones included. A click draws each element as an ordinary list row. It changes no data and records no undo, and a new tree starts as a table again | [K36](#k36) |
 | O14 | Message numbers under ru-RU | They follow the current culture: `Value must be ≥ 1, but is 0,3.` and `Value must be ≥ 0,00999999977648258, but is 0.` The number fields themselves still read `0.3` | [K19](#k19) |
@@ -1161,6 +1165,7 @@ throughout. Trees ran on in-memory copies, catalogs on copied assets that were d
 | O16 | Two objects of a type whose project editor lacks `CanEditMultipleObjects` | Unity's own default inspector for several objects. Odin's editor is not chosen. The same on 2022.3 | [K37](#k37) |
 | O17 | `[SerializeReference]` on a `bool`, with and without Odin Validator | Without Validator a plain 18 px toggle. With it, 56 px at the root: Validator's warning that value types are not supported by `[SerializeReference]` | [Q02](#q02) |
 | O18 | `PreviewField` and an object field whose reference no longer resolves | `PreviewField(Left)` is 50 px, set or null, on both versions. With Validator and a broken reference its error box adds about 100 px: 156 px in one project. The box names the asset, so its height depends on the name | [Q02](#q02), [Q19](#q19) |
+| O19 | A row dragged to another list | It moves, between two lists of one object and between two objects in one window, in one undo step. The gap opens before the row under the pointer, whatever half; an open header means row 0, the title of a closed one the end. Each list's handler runs once; with two objects the destination's runs while the source still has the row. A value class goes into a `[SerializeReference]` list and back; a derived object or reference goes into a list of its base. `IsReadOnly`, `DraggableItems = false` and a custom add function do not refuse a row, and the function is not called. A scene object lands in an asset's list and is saved as `{fileID: 0}`. With two objects selected the first one's row goes into both lists, and the second one's is lost. An entry dragged out of a catalog whose handler destroys unlisted sub-assets is destroyed wherever the handler runs before another catalog cloned it | [K38](#k38), [D19](#departures-from-odin) |
 
 On a catalog whose handler destroys a removed sub-asset with `Undo.DestroyObjectImmediate`, and registers its clones with
 `Undo` before it records the array, one Ctrl+Z under Odin gives back the entries and their sub-assets after `×`, a drag-in
@@ -1583,7 +1588,8 @@ the `Rect`'s own fields; open, the block is 58 px. Their paths are `<rect>.posit
   alone at 43/399 (Lh 25, Rr 4).
 - **Quetz** draws the handle and remove cells as zero-width cells with those margins. GUILayout then fits the element
   between them, whatever the element's own margins and whatever controls `OnBeginListElementGUI` and
-  `OnEndListElementGUI` add around it.
+  `OnEndListElementGUI` add around it. In a `HorizontalGroup` column or a table cell, whose members are pinned ([L8](#l8)),
+  the element is pinned between the two cells.
 - A row whose content is wider than the inspector stays inside it, departure [D21](#departures-from-odin).
 - **Evidence.** Every row of the four production golden masters and of the fixtures, the D21 rows aside. In one project
   75 rows start after a button that `OnBeginListElementGUI` draws.
@@ -1598,6 +1604,11 @@ the `Rect`'s own fields; open, the block is 58 px. Their paths are `<rect>.posit
   row's y, its label `""` and hidden. With either it is a foldout, 18 px closed and 20 + its children open, titled with
   the label member's value: a property such as a computed label works, another value gives its `ToString()`, and null
   gives `""`. An `InlineProperty` element with index labels stays flat, with the index in its label column.
+- **The arrow of a class in a row** stands inside the header, 2 to 10 px from its left edge with the name at 14 or 15
+  px, and 15 px further in per level below the row. At the root it stands left of the header, which in a row is the
+  handle's cell. Measured in the pixels of Odin's galleries, 2026-12-13. Where one of Unity's own drawers draws the
+  foldout, and for a labelled managed reference at the left edge of a flat row, Unity's arrow stays in the handle's
+  cell; there only the left 12 of the handle's 25 px pick the row up.
 - **A managed-reference element** open: a 20 px header, its label `""` and hidden. Closed (null, types differing, or no
   drawable members): 18 px, labelled `<List> [i]`, not hidden. Under `HideReferenceObjectPicker` it is flat.
 - **An inline-editor element** is labelled `<List label> [i]`, not hidden. Its drawn header shows the
@@ -1880,7 +1891,8 @@ the `Rect`'s own fields; open, the block is 58 px. Their paths are `<rect>.posit
   - Adding, inserting, removing, clearing, resizing, a drop, a project's add or remove function and Change Type are
     structural: the list's or reference's own handlers run too, besides every ancestor's `IncludeChildren` handlers.
   - A change that keeps the size, or the managed reference, is a child change: only `IncludeChildren` handlers run.
-  - A reordered list counts as a child change.
+  - A reordered list counts as a child change. A row that leaves for another list or comes from one, and a copy made by
+    a drag, are structural for that list ([K38](#k38)).
   - A change inside an element's inline editor is a child change of the host list ([K30](#k30)).
 - **After undo or redo** (A3), an `InvokeOnUndoRedo` handler runs only if its member's value changed. It records no
   undo, so the redo stack survives.
@@ -2229,9 +2241,9 @@ Duplicate or Delete Array Element, an undo, a project callback, a script.
   replaced, or kept and detached for `AddCopiesLastElement` ([K29](#k29)).
 - **`Set Collection Size`**: growth fills the new slots with defaults, `[SerializeReference]` slots with null; a shrink
   removes from the end.
-- **Drops** insert at the gap, or append on the header (D3). The wrong type, a scene object where the element's object
-  field refuses one (a list of an asset, `AssetsOnly`), and a row from another list (D19) are refused. A GameObject gives
-  its component of the element type.
+- **Drops** insert at the gap, or append on the header (D3). The wrong type, and a scene object where the element's
+  object field refuses one (a list of an asset, `AssetsOnly`), are refused. A GameObject gives its component of the
+  element type. A row of another list has rules of its own ([K38](#k38)).
 - **Shared rows.** With several targets the rows drawn are the smallest per-target length. Unity's `arraySize` of a
   `List<T>` over several targets is the first target's ([Spikes.md, SP9](Spikes.md#editor-facts-the-collections-rest-on)).
 - **Undo after a project's repair.** Ctrl+Z restores the array, not what a handler or `OnValidate` did without Undo.
@@ -2261,7 +2273,8 @@ destroy sub-assets and save.
   records none around a void add either; around a remove it records one, departure [D22](#departures-from-odin).
 - `Set Collection Size` is disabled, with Odin's text `Set Collection Size - disabled by '<return type> <name>'`, and so
   is `Paste Element` ([K35](#k35)).
-  `Clear Collection` runs the remove function for each element, last first. Drops are refused. The rows' object fields
+  `Clear Collection` runs the remove function for each element, last first. Drops are refused, and a row dragged to another
+  list is copied there and stays ([K38](#k38)). The rows' object fields
   are drawn without Unity's array-element menu items; writes still go through the element's property. Departure
   [D23](#departures-from-odin).
 
@@ -2384,8 +2397,8 @@ destroy sub-assets and save.
   disabled, and goes back to pages. It opens no row ([O12](#later-observations)). A page after the first is laid out like
   the first, with its own elements.
 - **Per tree**, keyed by the list's path, for the tree's lifetime and across rebuilds of its nodes: the page index,
-  clamped to the pages there are, the one-page toggle, the search query, whether a table is drawn as a list
-  ([K36](#k36)) and a drag in progress. None of them is saved.
+  clamped to the pages there are, the one-page toggle, the search query and whether a table is drawn as a list
+  ([K36](#k36)). None of them is saved. A drag in progress is one for the whole editor ([K38](#k38)).
 - **Table columns.** Widths per tree and list, draggable, scaled to fill the table, never saved.
 - **Defaults** are one set of constants, the reference machine's ([Q12](#q12)): pages of 15, paging hidden while
   collapsed or with one page, the foldout hidden while empty, the item count shown, no index labels, closed by default,
@@ -2433,6 +2446,85 @@ destroy sub-assets and save.
   does without Quetz. One selected object keeps its project editor.
 - The recorder writes the editor as `<default>`, as Odin's dump does.
 
+### K38
+
+**Rows dragged between lists** ([Q30](#q30), [O19](#later-observations)).
+
+- **The gesture.** Inside its own list a row is reordered as before. More than 11 px outside the list, over a list
+  inside its own rows that takes the row, or where the view ends, the reorder goes over to Unity's drag, which reaches
+  other components and other windows. The view ends at the window's top, bottom or right side, at the edge of the
+  visible part of a scroll view, and in the last 24 px before that edge when the view can still scroll that way and the
+  mouse moved towards it since the press; all of these count after 6 px of movement. A list that starts within 40 px of
+  the window's left side keeps its reorder 40 px to the left, because its handles are near that side; a list in another
+  list's row keeps 11 px. Escape ends the reorder.
+- **Move or copy.** The row moves. With Control held at the drop it is copied, also inside its own list. The cursor says
+  which: an arrow with a plus for a copy inside the list, Unity's move or copy cursor once the row left it, and the
+  forbidden one where no list takes the row. After 6 px of movement Control changes the gap and the cursor, also when it
+  is pressed or let go without a mouse move (checked with scripted key events; a real keyboard is a person check). A
+  copy in its own list never lands above the row: project code that repairs repeated entries lets the first one keep its
+  identity. A copied class or managed reference is a new instance ([K29](#k29)); a copied Unity object is the same
+  object, listed twice.
+- **The row stays in its list**, so the drop is a copy without Control, when the list's structure belongs to the project
+  ([K28](#k28)), or when the row is a sub-asset in the file of the list's own object: the project's code would destroy
+  an entry its catalog no longer lists.
+- **What fits.** The same kind of slot. Unity objects and managed references fit a list whose element type is their own
+  type or a base of it; a null fits related types. Values, by-value classes included, need the same element type.
+  Nothing is converted: a GameObject does not become its component.
+- **A list refuses a row** when it is disabled, read-only, filtering, null, drawn as a table, has
+  `DraggableItems = false`, or belongs to the project; when a scene object would be saved as none (a list of an asset,
+  another scene, `AssetsOnly`); when the list lies inside the row itself, also through a shared reference or an inline editor; and when
+  the row is a sub-asset in the file of the list's own object and the list already holds it. A refusing list leaves the
+  row to the list around it. A closed title that opens under a resting row or asset refuses nothing: the drop is still
+  the list's.
+- **Several targets.** When both lists show the same objects in the same order, each object moves its own row, to the
+  end where its list is shorter. One object that refuses, refuses for all; one whose row has to stay makes every row
+  stay. Any other drag between several objects is refused.
+- **Prefabs.** Between a component and the same component of the prefab it is made from, in either direction, a row is
+  copied with Control and never moved: what leaves the prefab leaves the instance too. While the prefab is open in
+  Prefab Mode this holds for every component of its file and of what is made from it. The same holds between a prefab
+  file and any prefab file made with it, as a variant's base or nested, also when the outer one has removed the inner
+  one's objects: saving the inner file makes Unity load the outer one again, without a row that was not saved there yet.
+- **Missing types** (D18). Unity keeps such data only at its index. A row that holds a missing type does not leave its
+  list: let go outside, it stays where it was. A list that holds one takes no row, and a row above one is copied with
+  Control and never moved. In an object that has a missing type whose slot cannot be located, as in a scene, in Prefab
+  Mode or in a list renamed since its file was saved, every null reference counts as possibly missing.
+- **Where it lands.** As a dropped object does ([Q30](#q30)): before a row in its upper half, after it in its lower
+  half, at the end on a header, a collapsed or an empty list. The open header of the row's own list is the gap before
+  the first row drawn, on page 2 that page's first. One gap is shown over all inspectors. A row that would land at the
+  end from a header, a closed or an empty list frames that header, and the line after the last row is drawn as well when
+  that row is shown; dragged assets get no frame. After the drop a paged list shows the page with the row.
+- **Back to its own list.** A row let go in the window it was taken from, at the height of its own list or no more than
+  40 px above or below it, where no other list is, goes back to that list: to the gap at that height, or to the nearer
+  end. A list around it does not count as another list, and a component's title bar and a foldout outside every list
+  count as nothing there. Anywhere else a release changes nothing.
+- **Writing.** One undo step, `Move Element` or `Copy Element`, for both lists, whatever their objects and windows. The
+  new element is compared with the row before anything is applied; if it differs, nothing is written. Between two
+  objects the destination is applied and read back before the source row goes; in one object both changes are applied
+  together. If the destination did not keep the row, because its `OnValidate` threw it out, the whole drop is taken
+  back. If the source changed while the destination was written, its row stays and is then in both lists. If the row
+  changed or went away during the drag, nothing is written. Each of these logs one warning.
+- **Ids.** Inside one object a moved managed reference keeps its instance, its id and whoever shares it. Another object,
+  and every copy, gets new instances under new ids.
+- **Handlers.** After both lists are final, in the same event: the destination's, then the source's unless its row
+  stayed, structural for both ([K9](#k9)). An `IncludeChildren` handler above both lists runs once.
+- **Scrolling.** Within 24 px of the top or bottom edge of the Inspector's scroll view, the view scrolls while a row is
+  dragged. An IMGUI scroll view of a project's window does not. Turning the wheel during a reorder does not count as
+  moving towards an edge, so it does not start the drag.
+- **Limits.**
+  - Both lists must be drawn by Quetz. A type Quetz does not draw ([K1](#k1)) shows Unity's lists, which neither give
+    nor take such a row. One Quetz attribute on any member, such as `[ListDrawerSettings]`, is enough, unless the type
+    has an editor of its own or `[DisableQuetzInspector]`.
+  - A list whose structure belongs to the project ignores Control in the reorder; once the row left the block, a drop
+    with Control back on that list is refused.
+  - A window opened during the drag takes rows at once, but it does not scroll, and a gap may stay behind in it, until a
+    list took the row there and no drag event reached another window for a second.
+  - A row flicked out so fast that the Inspector did not draw between the press and the first move is not taken back by
+    its own list over another component: let go there, nothing changes.
+  - A foldout that Unity draws, in a component without Quetz attributes, refuses a row that rests on it, also near the
+    row's own list.
+  - In a list with a missing type, a reorder that shifts its slot still loses the data, as before ([K29](#k29)).
+  - The path in the warning about a copy that differs counts the new element, so it can be one index too high.
+
 ## Departures from Odin
 
 **Accepted with the plan**, before the observations:
@@ -2479,13 +2571,13 @@ destroy sub-assets and save.
 
 **Accepted with the collections**: D17–D23 on 2026-12-10, before they were built; D24 and D25 on 2026-12-11. D22 rests on
 the observation with Odin's undo on ([O2](#odin-observations-for-collections)); an earlier reading of Odin without undo
-had made it look unneeded.
+had made it look unneeded. D19 refused every row of another list until 2026-12-13; it now names what differs.
 
 | Id | Quetz | Odin | Answer |
 |---|---|---|---|
 | D17 | An empty array that shares its instance with another member, such as a C# `Array.Empty<T>()` initializer or an empty array Unity shares, is drawn as the ordinary empty list it is | Draws a collapsed 25 px reference box with no decorators or messages and zero margins | [L20](#l20), [L23](#l23) |
 | D18 | A managed reference whose type no longer loads shows `Missing (<FieldType>)` and, below it, the warning box `Missing type <namespace.class>, <assembly>: kept as is until another type is picked.` Nothing is written, and the type picker stays | Draws a null reference, 18 px | [K29](#k29) |
-| D19 | A row dragged from another list is refused | Not observed | [Q30](#q30) |
+| D19 | A row dragged to another list: values need the same element type; a sub-asset in its catalog's own file is copied, not moved; a list with `IsReadOnly`, `DraggableItems = false` or a structure of the project's own takes no row, nor does a list that cannot keep a scene object or already holds the sub-asset; with several objects each moves its own row; a prefab exchanges only copies with what is made from it or with it; a missing type's data is never shifted; the row lands at the gap shown, at the end on a header. The row stays where it is while it is dragged | Moves the row out of a catalog, into lists with `IsReadOnly`, `DraggableItems = false` or a custom add function, and between `[SerializeReference]` and value lists; it refuses other value types too. Loses data in some: the catalog's handler destroys the entry, a scene object is saved as none, the second selected object's row is lost. Draws the row at the pointer. Prefabs and missing types were not observed | [O19](#later-observations), [K38](#k38) |
 | D20 | Not carried over, beyond D7: the vector presets of a row's menu, and `Change Type` on the header of a `[SerializeReference]` list | Offers them | [Q33](#q33) |
 | D21 | A list row stays inside the inspector when its content is wider | Widens the row past the inspector's edge, in three production projects | [L21](#l21) |
 | D22 | No undo step of Quetz's own around a void `CustomAddFunction` or a `CustomRemoveElementFunction`: the project's function owns the change | Records one around a custom remove, whose Ctrl+Z brings the entry the function destroyed back as a Missing reference; none around a void add | [O2](#odin-observations-for-collections), [K28](#k28) |
@@ -2522,7 +2614,12 @@ says which of them block a migration, and takes the results. An item leaves this
    - Note every item beyond the ones listed in Q33, and whether a right-click on a row reaches the row or the list.
 4. **Drags** ([Q15](#q15), [Q30](#q30)).
    - Drag-reorder rows: does `OnValueChanged` fire, and does expansion move with the element?
-   - Drag a row from one list to another.
+   - Drag a row from one list to another, in one component, to another component and to another Inspector, with and without
+     Control ([K38](#k38)): the cursors, Escape, a release over the Scene view and the Project window, the scrolling at the
+     view's edge, the wheel during a reorder, a release on the next component's title bar, a closed list that opens under a
+     resting row, Control pressed and let go without moving the mouse, and one Ctrl+Z. Also a quick flick out of the list, the
+     wheel while the row is over another list, a row dragged right after a file was dragged in from the Project window, and
+     two Inspectors docked side by side.
    - Drop an asset on the title of a non-empty list's header.
 5. **Prefab Revert** ([Q15](#q15)). Revert an overridden field with `OnValueChanged` on a prefab instance.
 6. **Popups** ([Q13](#q13), [Q17](#q17), [Q18](#q18)).
@@ -2574,7 +2671,7 @@ says which of them block a migration, and takes the results. An item leaves this
       header and an object field ([Q33](#q33)). Under Odin, check whether a real right-click on a row adds Unity's
       `Duplicate Array Element` and `Delete Array Element` ([O8](#odin-observations-for-collections)).
     - Drag with the mouse: reorder rows, drag assets in, drop on the title of a non-empty list's header and of a
-      collapsed one, and drag a row to another list ([Q30](#q30)). Under Odin, drag a sub-asset of another catalog onto a
+      collapsed one, and drag rows to other lists (item 4). Under Odin, drag a sub-asset of another catalog onto a
       list with a void `CustomAddFunction` ([O3](#odin-observations-for-collections)).
     - Pick a type with one real click in the type popup, search it, pick `None`, close it with Escape; open it from
       `Change Type`, also on a reference under `HideReferenceObjectPicker` ([Q13](#q13), [Q37](#q37)). Pick an entry with
@@ -2624,8 +2721,8 @@ Additions that would close the open parts above:
   - A last element sharing a sub-reference, copied by Odin.
   - A list that is hidden and is the first list of its object.
   - A list of `char` and a list of a closed generic class, for `Paste Element` ([K35](#k35)).
-  - A list in a `HorizontalGroup` column; a table below indent 0, in a group column, with a `SuffixLabel`, or of
-    `[SerializeReference]` elements.
+  - A list in a `HorizontalGroup` column (its handles and buttons work, its layout was never compared with Odin); a table
+    below indent 0, in a group column, with a `SuffixLabel`, or of `[SerializeReference]` elements.
   - A managed-reference alias ([K29](#k29)) that is a labelled member, whose first slot's path runs through a group, or
     that only some targets hold.
 - **Other members ([Q17](#q17), [Q22](#q22), [Q26](#q26)).**

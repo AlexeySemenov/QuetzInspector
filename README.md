@@ -32,9 +32,10 @@ What works today:
   - `VerticalGroup`, `BoxGroup`, `ButtonGroup` and `TitleGroup`, with nested group paths such as a row of columns.
 - Collections, on top of both:
   - lists and arrays with the `ListDrawerSettings` options of the API: paging, item count, index and element labels, zebra rows
-    and `ElementColor`, the title-bar host, custom add and remove functions, drag-reorder, drops onto the list, a
-    `Searchable` filter, copying an element from its row's menu, and the header menu with `Set Collection Size`,
-    `Paste Element` and `Clear Collection`; one undo step per operation;
+    and `ElementColor`, the title-bar host, custom add and remove functions, drag-reorder, rows dragged to other lists, other
+    components and other Inspectors ([K38](Documentation~/Decisions.md#k38)), drops onto the list, a `Searchable` filter,
+    copying an element from its row's menu, and the header menu with `Set Collection Size`, `Paste Element` and
+    `Clear Collection`; one undo step per operation;
   - `TableList`, with a toggle that draws the table as a list;
   - `[SerializeReference]` fields: the polymorphic header, a searchable type picker, `Change Type`, copies that never
     share a reference id, a box for a type that no longer loads, and Odin's reference box for an aliased value;
@@ -65,7 +66,6 @@ What works today:
 
 What is not there yet:
 
-- Dragging rows between lists.
 - Pixel parity of the looks. Layout is compared with Odin's record by record; colours, icons and text placement are checked
   by eye only, and the light skin has not been compared with Odin's.
 
