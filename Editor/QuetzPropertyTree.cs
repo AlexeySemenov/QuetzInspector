@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using PD.QuetzInspector.Editor.Diagnostics;
 using PD.QuetzInspector.Editor.Drawing;
 using PD.QuetzInspector.Editor.Drawing.InlineEditors;
+using PD.QuetzInspector.Editor.Drawing.Lists;
 using PD.QuetzInspector.Editor.Drawing.ManagedReferences;
 using PD.QuetzInspector.Editor.State;
 using PD.QuetzInspector.Editor.Tree;
@@ -94,7 +96,7 @@ namespace PD.QuetzInspector.Editor
         /// <summary>The inline-editor node a nested tree is drawn for (Decisions.md, K30); null for an inspector's own tree.</summary>
         internal InlineHost Host { get; }
 
-        /// <summary>The lists' page, search and drag state, keyed by list path, for the tree's lifetime (Decisions.md, K34).</summary>
+        /// <summary>The lists' page and search state, keyed by list path, for the tree's lifetime (Decisions.md, K34).</summary>
         internal ListUiState ListUi { get; } = new ListUiState();
 
         /// <summary>The nested trees of this tree's inline editors, created on first use and disposed with the tree.</summary>
@@ -130,6 +132,52 @@ namespace PD.QuetzInspector.Editor
 
         /// <summary>The fingerprint at the last point the tree and its targets agreed: after a Layout's update, an apply or a resync.</summary>
         internal long LastFingerprint => lastFingerprint;
+
+        /// <summary>
+        /// The node over the serialized property at <paramref name="propertyPath"/>, or null when the tree has none. Only the children on the way
+        /// are built; with <paramref name="builtOnly"/> none are, and a node not built yet answers null.
+        /// </summary>
+        internal QuetzProperty Find(string propertyPath, bool builtOnly = false)
+        {
+            if (string.IsNullOrEmpty(propertyPath) || builtOnly && rootProperties == null)
+            {
+                return null;
+            }
+
+            return Find(RootProperties, GoldenMasterFormat.NormalizeUnityPath(propertyPath), builtOnly);
+        }
+
+        private static QuetzProperty Find(IReadOnlyList<QuetzProperty> nodes, string path, bool builtOnly)
+        {
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                QuetzProperty node = nodes[i];
+                if (node.Kind != PropertyKind.Group && (node.SerializedProperty == null || !path.StartsWith(node.UnityPath, StringComparison.Ordinal)))
+                {
+                    continue;
+                }
+
+                int length = node.Kind == PropertyKind.Group ? 0 : node.UnityPath.Length;
+                if (length == path.Length)
+                {
+                    return node;
+                }
+
+                // A longer name that starts with this one is another member.
+                if (length > 0 && path[length] != '.' && path[length] != '[' || builtOnly && !node.HasBuiltChildren)
+                {
+                    continue;
+                }
+
+                QuetzProperty found = Find(node.Children, path, builtOnly);
+                if (found != null)
+                {
+                    return found;
+                }
+            }
+
+            return null;
+        }
 
         /// <summary>True once after Undo.undoRedoPerformed, until the next Layout reads it (A3).</summary>
         internal bool ConsumeUndoPerformed()
@@ -167,6 +215,7 @@ namespace PD.QuetzInspector.Editor
             }
 
             ExitGuiObserver.Reset();
+            bool dragged = Event.current.rawType == EventType.DragUpdated;
             DrawContext context = DrawContext.Enter(this);
             try
             {
@@ -187,6 +236,11 @@ namespace PD.QuetzInspector.Editor
                 }
 
                 DrawContext.Exit(context);
+            }
+
+            if (dragged && DrawContext.Current == null)
+            {
+                DragScroll.HandleUsed();
             }
         }
 

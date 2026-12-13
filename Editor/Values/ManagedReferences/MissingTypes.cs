@@ -12,11 +12,11 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
     /// fingerprint moves; read only, nothing is cleared or written. Unity keeps such a reference's data but shows its slot as a null reference
     /// (SerializedProperty and JSON alike read id -2; Spikes.md, SP5), so the slot is located in the asset's text: the field or registry entry
     /// that holds the missing id, a slot inside another reference's data placed under every path that holds that reference. A target that is
-    /// not a text-serialized asset has no located slot. The text is the state at the last save, so each located slot keeps its missing id and
-    /// follows Quetz's own writes until the file is written again (an undo or a redo reads the file again): a type picked for a slot forgets
-    /// it, and so does a list operation that removes its element or changes its index (a move, an insert or a remove before it): Unity keeps a
-    /// missing type's data only in a slot that stays where it was, and the next save writes null in its place (Decisions.md, D18). A slot whose
-    /// id Unity no longer reports missing is dropped.
+    /// not a text-serialized asset has no located slot, nor has a field renamed since its file was saved. The text is the state at the last save,
+    /// so each located slot keeps its missing id and follows Quetz's own writes until the file is written again (an undo or a redo reads the file
+    /// again): a type picked for a slot forgets it, and so does a list operation that removes its element or changes its index (a move, an insert
+    /// or a remove before it): Unity keeps a missing type's data only in a slot that stays where it was, and the next save writes null in its
+    /// place (Decisions.md, D18). A slot whose id Unity no longer reports missing is dropped.
     /// </summary>
     internal sealed class MissingTypes
     {
@@ -59,6 +59,52 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
             }
 
             return slots[target].ByPath.TryGetValue(propertyPath, out Slot slot) ? slot.Message : null;
+        }
+
+        /// <summary>
+        /// Whether the property at <paramref name="propertyPath"/> of target <paramref name="target"/> (<paramref name="inspected"/>) holds, or may
+        /// hold, a reference of a missing type: a located slot is it or lies inside it, or it holds a null reference
+        /// (<paramref name="holdsNull"/>) while some missing reference of the target has no located slot (an object without a text file, a slot an
+        /// operation moved, a list renamed since its file was saved), which reads as null too.
+        /// </summary>
+        public bool MayHoldMissing(int target, Object inspected, string propertyPath, bool holdsNull)
+        {
+            if (!SerializationUtility.HasManagedReferencesWithMissingTypes(inspected))
+            {
+                return false;
+            }
+
+            HashSet<long> located = new HashSet<long>();
+            if (target < slots.Length && slots[target] != null)
+            {
+                string inside = propertyPath + ".";
+                foreach (KeyValuePair<string, Slot> pair in slots[target].ByPath)
+                {
+                    if (pair.Key == propertyPath || pair.Key.StartsWith(inside, StringComparison.Ordinal))
+                    {
+                        return true;
+                    }
+
+                    located.Add(pair.Value.Rid);
+                }
+
+                located.ExceptWith(slots[target].Misplaced);
+            }
+
+            if (!holdsNull)
+            {
+                return false;
+            }
+
+            foreach (ManagedReferenceMissingType missing in SerializationUtility.GetManagedReferencesWithMissingTypes(inspected))
+            {
+                if (!located.Contains(missing.referenceId))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>Quetz wrote a picked type into the reference at <paramref name="propertyPath"/> on every target: it and the slots inside it hold no missing type.</summary>
@@ -234,13 +280,42 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
                     }
                 }
 
-                return found.Count > 0 ? new Located(file, found) : null;
+                HashSet<long> misplaced = DropMisplaced(target, found);
+                return found.Count > 0 ? new Located(file, found, misplaced) : null;
             }
             catch (Exception exception) when (!InvokeGuard.IsExitGui(exception))
             {
                 InvokeGuard.LogOnce("missing-types:" + target.GetType().FullName, "the missing managed-reference types of " + target.name + " could not be read (" + InvokeGuard.Describe(exception) + ").");
                 return null;
             }
+        }
+
+        /// <summary>
+        /// Drops the slots that are not a null reference on the target: the text names fields and elements as they were at the last save. Their ids,
+        /// returned here, then count as not located, also when another slot holds the same one.
+        /// </summary>
+        private static HashSet<long> DropMisplaced(Object target, Dictionary<string, Slot> found)
+        {
+            HashSet<long> misplaced = new HashSet<long>();
+            if (found.Count == 0)
+            {
+                return misplaced;
+            }
+
+            using (SerializedObject serializedObject = new SerializedObject(target))
+            {
+                foreach (string path in new List<string>(found.Keys))
+                {
+                    SerializedProperty slot = serializedObject.FindProperty(path);
+                    if (slot == null || slot.propertyType != SerializedPropertyType.ManagedReference || slot.managedReferenceId >= 0)
+                    {
+                        misplaced.Add(found[path].Rid);
+                        found.Remove(path);
+                    }
+                }
+            }
+
+            return misplaced;
         }
 
         /// <summary>Every managed reference path of <paramref name="target"/> by its id.</summary>
@@ -317,12 +392,17 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
         private sealed class Located
         {
             public readonly CachedFile File;
+
+            /// <summary>The missing ids that some slot of the text holds at a path that leads nowhere on the target.</summary>
+            public readonly HashSet<long> Misplaced;
+
             public Dictionary<string, Slot> ByPath;
 
-            public Located(CachedFile file, Dictionary<string, Slot> byPath)
+            public Located(CachedFile file, Dictionary<string, Slot> byPath, HashSet<long> misplaced)
             {
                 File = file;
                 ByPath = byPath;
+                Misplaced = misplaced;
             }
 
             /// <summary>Drops the slots whose id is not among <paramref name="missing"/> any more.</summary>

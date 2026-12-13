@@ -75,10 +75,11 @@ namespace PD.QuetzInspector.Editor.Drawing.Tables
             }
 
             Margins(list, EditorGUI.indentLevel, out int left, out int right);
-            using (VerticalBlock.Begin(TableStyle(left, right)))
+            using (VerticalBlock block = VerticalBlock.Begin(TableStyle(left, right)))
             {
                 ListHeader.Draw(list, label, HeaderParts);
                 DrawBody(list, info);
+                ListDrag.NoteRefusal(list, block.Rect);
             }
         }
 

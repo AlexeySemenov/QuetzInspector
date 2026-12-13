@@ -15,6 +15,8 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
     /// runtime type per managed reference, filled by a SerializedProperty walk (boxedValue for leaves and for Generic subtrees without managed
     /// references); one new instance written to two slots keeps one id (SP3), so aliasing inside the copied graph is kept inside the copy only.
     /// Properties are found again by path at every step: a write can change the SerializedObject's layout under an open iterator.
+    /// A row that moves to another list is copied whole (<see cref="TryCopy"/>, Decisions.md, K38): what the other callers leave at its default
+    /// is a fault there, a class boxedValue refuses is copied child by child, and inside one object a reference keeps its instance.
     /// </summary>
     internal static class ManagedReferenceCloner
     {
@@ -40,16 +42,17 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
                 return false;
             }
 
-            try
-            {
-                Dictionary<long, object> clones = new Dictionary<long, object>();
-                return Copy(source.serializedObject, source.propertyPath, destination.serializedObject, destination.propertyPath, clones, ref fault);
-            }
-            catch (Exception exception) when (!InvokeGuard.IsExitGui(exception))
-            {
-                fault = InvokeGuard.Describe(exception);
-                return false;
-            }
+            return Run(source.serializedObject, source.propertyPath, destination.serializedObject, destination.propertyPath, new CopyPass(false, false), out fault);
+        }
+
+        /// <summary>
+        /// Writes everything <paramref name="source"/> holds into <paramref name="destination"/>; false with a reason when anything would be lost.
+        /// With <paramref name="keepInstances"/> (both in one object) a managed reference keeps its instance, its id and whoever shares it; else
+        /// it is cloned. Nothing is applied, and a fault leaves the destination half written.
+        /// </summary>
+        public static bool TryCopy(SerializedProperty source, SerializedProperty destination, bool keepInstances, out string fault)
+        {
+            return Run(source.serializedObject, source.propertyPath, destination.serializedObject, destination.propertyPath, new CopyPass(true, keepInstances), out fault);
         }
 
         /// <summary>
@@ -63,10 +66,10 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
             fault = null;
             try
             {
-                Dictionary<long, object> clones = new Dictionary<long, object>();
+                CopyPass pass = new CopyPass(false, false);
                 for (int i = 0; i < sourcePaths.Count; i++)
                 {
-                    if (!Copy(source, sourcePaths[i], destination, destinationPaths[i], clones, ref fault))
+                    if (!Copy(source, sourcePaths[i], destination, destinationPaths[i], pass, ref fault))
                     {
                         return false;
                     }
@@ -200,7 +203,7 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
             }
 
             bool changed = false;
-            Dictionary<long, object> clones = new Dictionary<long, object>();
+            CopyPass pass = new CopyPass(false, false);
             foreach (string slotPath in replace)
             {
                 SerializedProperty slot = owner.FindProperty(slotPath);
@@ -209,7 +212,7 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
                     continue;
                 }
 
-                if (CloneReference(owner, sourcePath, owner, slotPath, clones, ref fault))
+                if (CloneReference(owner, sourcePath, owner, slotPath, pass, ref fault))
                 {
                     changed = true;
                 }
@@ -218,8 +221,22 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
             return changed;
         }
 
+        private static bool Run(SerializedObject sourceOwner, string sourcePath, SerializedObject destinationOwner, string destinationPath, CopyPass pass, out string fault)
+        {
+            fault = null;
+            try
+            {
+                return Copy(sourceOwner, sourcePath, destinationOwner, destinationPath, pass, ref fault);
+            }
+            catch (Exception exception) when (!InvokeGuard.IsExitGui(exception))
+            {
+                fault = InvokeGuard.Describe(exception);
+                return false;
+            }
+        }
+
         private static bool Copy(SerializedObject sourceOwner, string sourcePath, SerializedObject destinationOwner, string destinationPath,
-            Dictionary<long, object> clones, ref string fault)
+            CopyPass pass, ref string fault)
         {
             SerializedProperty source = sourceOwner.FindProperty(sourcePath);
             SerializedProperty destination = destinationOwner.FindProperty(destinationPath);
@@ -229,9 +246,15 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
                 return false;
             }
 
+            if (pass.Whole && source.propertyType != destination.propertyType)
+            {
+                fault = fault ?? destinationPath + " is a " + destination.propertyType + ", " + sourcePath + " a " + source.propertyType;
+                return false;
+            }
+
             if (source.propertyType == SerializedPropertyType.ManagedReference)
             {
-                return CloneReference(sourceOwner, sourcePath, destinationOwner, destinationPath, clones, ref fault);
+                return CloneReference(sourceOwner, sourcePath, destinationOwner, destinationPath, pass, ref fault);
             }
 
             if (source.isArray && source.propertyType != SerializedPropertyType.String)
@@ -241,7 +264,7 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
                 bool all = true;
                 for (int i = 0; i < size; i++)
                 {
-                    all &= Copy(sourceOwner, ElementPath(sourcePath, i), destinationOwner, ElementPath(destinationPath, i), clones, ref fault);
+                    all &= Copy(sourceOwner, ElementPath(sourcePath, i), destinationOwner, ElementPath(destinationPath, i), pass, ref fault);
                 }
 
                 return all;
@@ -249,26 +272,66 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
 
             if (source.propertyType == SerializedPropertyType.Generic && HoldsReferences(source))
             {
-                return CopyChildren(sourceOwner, sourcePath, destinationOwner, destinationPath, clones, ref fault);
+                return CopyChildren(sourceOwner, sourcePath, destinationOwner, destinationPath, pass, ref fault);
             }
 
-            return CopyValue(source, destination, ref fault);
+            return pass.Whole ? CopyWhole(sourceOwner, sourcePath, destinationOwner, destinationPath, pass, ref fault) : CopyValue(source, destination, ref fault);
         }
 
-        /// <summary>A new instance of the source's runtime type written to the destination, then filled from the source's fields.</summary>
+        /// <summary>
+        /// A property without managed references: written whole, then child by child when Unity refuses its type (a closed generic class on 2022.3)
+        /// or the copy is not the same. An object reference has children too: they carry the id of an object whose file is gone, which every setter
+        /// of the reference itself drops.
+        /// </summary>
+        private static bool CopyWhole(SerializedObject sourceOwner, string sourcePath, SerializedObject destinationOwner, string destinationPath,
+            CopyPass pass, ref string fault)
+        {
+            string refused = null;
+            if (CopyValue(sourceOwner.FindProperty(sourcePath), destinationOwner.FindProperty(destinationPath), ref refused) &&
+                sourceOwner.FindProperty(sourcePath).contentHash == destinationOwner.FindProperty(destinationPath).contentHash)
+            {
+                return true;
+            }
+
+            SerializedProperty source = sourceOwner.FindProperty(sourcePath);
+            if (source.hasChildren && source.propertyType != SerializedPropertyType.String)
+            {
+                return CopyChildren(sourceOwner, sourcePath, destinationOwner, destinationPath, pass, ref fault);
+            }
+
+            fault = fault ?? refused ?? sourcePath + " was not copied as it is";
+            return false;
+        }
+
+        /// <summary>
+        /// A new instance of the source's runtime type written to the destination, then filled from the source's fields; the source's own instance
+        /// when the pass keeps instances.
+        /// </summary>
         private static bool CloneReference(SerializedObject sourceOwner, string sourcePath, SerializedObject destinationOwner, string destinationPath,
-            Dictionary<long, object> clones, ref string fault)
+            CopyPass pass, ref string fault)
         {
             SerializedProperty source = sourceOwner.FindProperty(sourcePath);
             SerializedProperty destination = destinationOwner.FindProperty(destinationPath);
             long id = source.managedReferenceId;
             if (id < 0)
             {
+                if (pass.Whole && id != NullId)
+                {
+                    fault = fault ?? "the reference at " + sourcePath + " cannot be read";
+                    return false;
+                }
+
                 destination.managedReferenceValue = null;
                 return true;
             }
 
-            if (clones.TryGetValue(id, out object made))
+            if (pass.KeepInstances)
+            {
+                destination.managedReferenceValue = source.managedReferenceValue;
+                return true;
+            }
+
+            if (pass.Clones.TryGetValue(id, out object made))
             {
                 // Aliased inside the copy: one instance, one id.
                 destination.managedReferenceValue = made;
@@ -291,13 +354,13 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
             }
 
             destination.managedReferenceValue = instance;
-            clones.Add(id, instance);
-            return CopyChildren(sourceOwner, sourcePath, destinationOwner, destinationPath, clones, ref fault);
+            pass.Clones.Add(id, instance);
+            return CopyChildren(sourceOwner, sourcePath, destinationOwner, destinationPath, pass, ref fault);
         }
 
         /// <summary>Each direct child of the source into the destination's child of the same name; the names are read before any write.</summary>
         private static bool CopyChildren(SerializedObject sourceOwner, string sourcePath, SerializedObject destinationOwner, string destinationPath,
-            Dictionary<long, object> clones, ref string fault)
+            CopyPass pass, ref string fault)
         {
             List<string> names = new List<string>();
             SerializedProperty source = sourceOwner.FindProperty(sourcePath);
@@ -320,12 +383,12 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
             bool all = true;
             foreach (string name in names)
             {
-                if (destinationOwner.FindProperty(destinationPath + "." + name) == null)
+                if (!pass.Whole && destinationOwner.FindProperty(destinationPath + "." + name) == null)
                 {
                     continue;
                 }
 
-                all &= Copy(sourceOwner, sourcePath + "." + name, destinationOwner, destinationPath + "." + name, clones, ref fault);
+                all &= Copy(sourceOwner, sourcePath + "." + name, destinationOwner, destinationPath + "." + name, pass, ref fault);
             }
 
             return all;
@@ -473,6 +536,24 @@ namespace PD.QuetzInspector.Editor.Values.ManagedReferences
         private static string ElementPath(string listPath, int index)
         {
             return listPath + ".Array.data[" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]";
+        }
+
+        /// <summary>One copy: what it may leave behind, and the instance each copied reference id became.</summary>
+        private sealed class CopyPass
+        {
+            /// <summary>Nothing may be lost: a value that cannot be copied as it is is a fault.</summary>
+            public readonly bool Whole;
+
+            /// <summary>Source and destination are one object: a reference slot gets the source's instance.</summary>
+            public readonly bool KeepInstances;
+
+            public readonly Dictionary<long, object> Clones = new Dictionary<long, object>();
+
+            public CopyPass(bool whole, bool keepInstances)
+            {
+                Whole = whole;
+                KeepInstances = keepInstances;
+            }
         }
     }
 }

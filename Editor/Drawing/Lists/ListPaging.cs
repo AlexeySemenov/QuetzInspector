@@ -131,6 +131,16 @@ namespace PD.QuetzInspector.Editor.Drawing.Lists
             }
         }
 
+        /// <summary>Turns a paged list to the page of element <paramref name="index"/>, so a row that landed there is seen.</summary>
+        public static void ShowElement(QuetzProperty list, int index)
+        {
+            ListSettings settings = list.List.Settings;
+            if (settings.ShowPaging && settings.PageSize > 0)
+            {
+                SetPage(list, index / settings.PageSize);
+            }
+        }
+
         private static void SetPage(QuetzProperty list, int page)
         {
             list.Tree.ListUi.SetPage(list.Path, page);

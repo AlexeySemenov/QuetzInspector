@@ -5,9 +5,9 @@ namespace PD.QuetzInspector.Editor.State
 {
     /// <summary>
     /// A tree's list interface state keyed by list path for the tree's lifetime, surviving node rebuilds (Decisions.md, K34, K36): the page
-    /// index, the lists showing all their rows on one page, the search query, the tables drawn as lists, and the row a drag started from. Nothing
-    /// is persisted: a new tree (another selection, a domain reload) starts on page 1 (or <see cref="DefaultPage"/>) with no query, paged, and
-    /// every table drawn as a table. A page past the end is clamped by the list drawer when it draws.
+    /// index, the lists showing all their rows on one page, the search query, and the tables drawn as lists. Nothing is persisted: a new tree
+    /// (another selection, a domain reload) starts on page 1 (or <see cref="DefaultPage"/>) with no query, paged, and every table drawn as a
+    /// table. A page past the end is clamped by the list drawer when it draws.
     /// </summary>
     internal sealed class ListUiState
     {
@@ -15,11 +15,6 @@ namespace PD.QuetzInspector.Editor.State
         private readonly Dictionary<string, string> queries = new Dictionary<string, string>(StringComparer.Ordinal);
         private readonly HashSet<string> tablesAsLists = new HashSet<string>(StringComparer.Ordinal);
         private readonly HashSet<string> onePage = new HashSet<string>(StringComparer.Ordinal);
-
-        /// <summary>The list a row drag started from (its path) and the row's index; null while no drag of this tree is in progress.</summary>
-        public string DragPath { get; private set; }
-
-        public int DragIndex { get; private set; } = -1;
 
         /// <summary>
         /// The zero-based page a list shows until one is picked for it: 0, or a later page that a golden-master dump of later pages asks for (each
@@ -93,18 +88,6 @@ namespace PD.QuetzInspector.Editor.State
             }
 
             queries[path] = query;
-        }
-
-        public void BeginDrag(string path, int index)
-        {
-            DragPath = path;
-            DragIndex = index;
-        }
-
-        public void EndDrag()
-        {
-            DragPath = null;
-            DragIndex = -1;
         }
     }
 }

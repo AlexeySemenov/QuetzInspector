@@ -196,8 +196,9 @@ namespace PD.QuetzInspector.Editor.Drawing
             }
 
             /// <summary>
-            /// Inside a pinned HorizontalGroup column, a styled group's members would take the column's pin: they are pinned to the group's
-            /// inner rect instead (<paramref name="rect"/> less its side paddings). Outside a column GUILayout places them and nothing is pushed.
+            /// Inside a pinned HorizontalGroup column, what is drawn in a styled group, an inline editor's box or a list's row would take the
+            /// column's pin: it is pinned to the inner rect of that box instead (<paramref name="rect"/> less its side paddings). Outside a column
+            /// GUILayout places it and nothing is pushed.
             /// </summary>
             public static OverrideScope InnerPinIfPinned(Rect rect, float left, float right)
             {

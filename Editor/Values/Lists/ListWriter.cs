@@ -309,7 +309,7 @@ namespace PD.QuetzInspector.Editor.Values.Lists
         }
 
         /// <summary>Deletes element <paramref name="index"/>, twice when the first call only nulled an object element (Spikes.md, SP2).</summary>
-        private static void Delete(SerializedProperty property, int index)
+        public static void Delete(SerializedProperty property, int index)
         {
             int before = property.arraySize;
             property.DeleteArrayElementAtIndex(index);

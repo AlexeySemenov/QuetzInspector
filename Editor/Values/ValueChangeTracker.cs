@@ -101,9 +101,40 @@ namespace PD.QuetzInspector.Editor.Values
         /// <summary>Queues the handlers of every marked node and its ancestors; called after each apply of the tree.</summary>
         public void Flush()
         {
+            InlineHost host = tree.Host;
+            if (FlushMarks() && host != null && !host.HostTree.IsDisposed)
+            {
+                // Q15: an edit inside an inline editor is a child change of the host node; the host tree runs the handlers.
+                host.HostTree.Changes.Add(host.Node, true);
+            }
+        }
+
+        /// <summary>
+        /// Flushes the tree, then each host tree up the chain, so a change inside an inline editor runs the hosts' handlers in the same queue.
+        /// <paramref name="current"/> gives the node that now stands for a host node whose list changed in the same write.
+        /// </summary>
+        public void FlushWithHosts(Func<QuetzProperty, QuetzProperty> current)
+        {
+            ValueChangeTracker tracker = this;
+            while (tracker.FlushMarks())
+            {
+                InlineHost host = tracker.tree.Host;
+                if (host == null || host.HostTree.IsDisposed)
+                {
+                    return;
+                }
+
+                tracker = host.HostTree.Changes;
+                tracker.Add(current(host.Node), true);
+            }
+        }
+
+        /// <summary>False when nothing was marked or a batch holds the marks back.</summary>
+        private bool FlushMarks()
+        {
             if (marks.Count == 0 || batchDepth > 0)
             {
-                return;
+                return false;
             }
 
             // Handlers queued below may mark more (through a value entry). Outside a draw a handler runs at once and its own write flushes
@@ -115,12 +146,7 @@ namespace PD.QuetzInspector.Editor.Values
                 ScheduleFor(mark.Node, mark.ChildOnly);
             }
 
-            InlineHost host = tree.Host;
-            if (host != null && !host.HostTree.IsDisposed)
-            {
-                // Q15: an edit inside an inline editor is a child change of the host node; the host tree runs the handlers.
-                host.HostTree.Changes.Add(host.Node, true);
-            }
+            return true;
         }
 
         /// <summary>Queues the handlers a change of <paramref name="node"/> runs: its own (all, or IncludeChildren only), then its ancestors' IncludeChildren ones.</summary>

@@ -32,6 +32,7 @@ namespace PD.QuetzInspector.Editor.Drawing.Lists
                 return;
             }
 
+            EventType eventType = Event.current.type;
             if (info.IsTableAsList)
             {
                 TableListDrawer.DrawTableButton(list);
@@ -51,7 +52,7 @@ namespace PD.QuetzInspector.Editor.Drawing.Lists
                 info.BlockRect = body ? Rect.MinMaxRect(header.xMin, header.yMin, header.xMax, box.yMax) : header;
             }
 
-            ListDrag.Handle(list);
+            ListDrag.Handle(list, eventType);
         }
 
         /// <summary>
@@ -186,6 +187,8 @@ namespace PD.QuetzInspector.Editor.Drawing.Lists
             {
                 EditorGUI.LabelField(row, scope.Label, nullContent);
             }
+
+            ListDrag.NoteRefusal(list, row);
         }
 
         /// <summary>The rows' box: the header's side margins (the right one, and the left one at indent 0), nothing above, 2 px below.</summary>

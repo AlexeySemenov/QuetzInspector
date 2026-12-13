@@ -44,10 +44,10 @@ namespace PD.QuetzInspector.Editor.Activation
 
         // Mirrors the departure tables of Documentation~/Decisions.md, section "Departures from Odin"; keep the two in step. Each rule
         // names the attribute whose drawing departs from Odin and, where the document narrows it, the condition. Departures that no
-        // attribute selects are not listed per member: A2 and A4 (every object field), D3 and D19 (every list), D6 (types with only a UI
-        // Toolkit drawer), D7 and D20's vector presets (context menus), D11 (every LayerMask), D17 (an empty array whose instance another
-        // member shares: a value), D21 (a row whose content is wider than the inspector: a layout) and D26 (residuals of 1 to 3 px: a
-        // layout). A6 is decided in Collect.
+        // attribute selects are not listed per member: A2 and A4 (every object field), D3 (every list), D19 (every list: a dragged row goes only
+        // to a list of the same kind and type, and both lists must be in inspectors Quetz draws), D6 (types with only a UI Toolkit drawer), D7
+        // and D20's vector presets (context menus), D11 (every LayerMask), D17 (an empty array whose instance another member shares: a value),
+        // D21 (a row whose content is wider than the inspector: a layout) and D26 (residuals of 1 to 3 px: a layout). A6 is decided in Collect.
         private static readonly Rule[] rules =
         {
             new Rule(typeof(ShowIfAttribute), "ShowIf", (attribute, facts) => ((ShowIfAttribute)attribute).Animate, "A1"),

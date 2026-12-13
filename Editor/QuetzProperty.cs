@@ -195,6 +195,20 @@ namespace PD.QuetzInspector.Editor
             return null;
         }
 
+        /// <summary>Whether the node is drawn in a list's row, at any depth, also through an inline editor.</summary>
+        internal bool IsInRow()
+        {
+            for (QuetzProperty node = this; node != null; node = node.Parent ?? node.Tree.Host?.Node)
+            {
+                if (node.ElementOf != null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         internal void SetIndex(int value)
         {
             index = value;

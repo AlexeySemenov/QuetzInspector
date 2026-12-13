@@ -59,10 +59,13 @@ namespace PD.QuetzInspector.Editor.Tree
 
         internal int HeaderLastControl;
 
-        /// <summary>The whole list block (header and rows) on the last Repaint: where a drag of objects can land.</summary>
+        /// <summary>The whole list block (header and rows) on the last Repaint: where a drag can land.</summary>
         internal Rect BlockRect;
 
-        /// <summary>The insertion index a drag shows its gap at; -1 while nothing is dragged over the list.</summary>
+        /// <summary><see cref="DropIndex"/> of a row that lands at the end wherever it is over the list: its header, a closed or an empty list.</summary>
+        internal const int EndGap = int.MaxValue;
+
+        /// <summary>The insertion index a drag shows its gap at, or <see cref="EndGap"/>; -1 while nothing is dragged over the list.</summary>
         internal int DropIndex = -1;
 
         /// <summary>The search blobs of the elements and what they were built for (ListSearch).</summary>
