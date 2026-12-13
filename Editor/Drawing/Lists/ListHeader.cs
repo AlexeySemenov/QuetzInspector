@@ -59,6 +59,10 @@ namespace PD.QuetzInspector.Editor.Drawing.Lists
         private static readonly GUILayoutOption[] headerOptions = { GUILayout.Height(Height), GUILayout.ExpandWidth(true) };
         private static readonly GUILayoutOption[] titleOptions = { GUILayout.ExpandWidth(true), GUILayout.Height(Height) };
         private static readonly GUILayoutOption[] addOptions = { GUILayout.Width(AddWidth), GUILayout.Height(Height) };
+
+        /// <summary>The indent in front of a nested list's title: without it the empty style stretches and takes half of the title.</summary>
+        private static readonly GUILayoutOption[] indentOptions = { GUILayout.ExpandWidth(false) };
+
         private static readonly GUILayoutOption[] noOptions = new GUILayoutOption[0];
         private static readonly SkinIcon plusIcon = new SkinIcon("Toolbar Plus");
         private static readonly GUIContent plusContent = new GUIContent();
@@ -96,7 +100,7 @@ namespace PD.QuetzInspector.Editor.Drawing.Lists
                 Rect rect = new Rect(group.x + inset, group.y, Mathf.Max(0f, group.width - inset), group.height);
                 if (inset > 0f)
                 {
-                    GUILayoutUtility.GetRect(inset, inset, 0f, 0f);
+                    GUILayoutUtility.GetRect(inset, inset, 0f, 0f, indentOptions);
                 }
 
                 if (Event.current.type == EventType.Repaint)
