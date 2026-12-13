@@ -140,7 +140,7 @@ namespace PD.QuetzInspector.Editor.Drawing.Lists
                 ListFunctions.RunElementCallback(layout.Owner, settings.OnBeginListElementGUI, index);
                 int firstControl = GUIUtility.GetControlID(FocusType.Passive);
                 EventType beforeElement = Event.current.type;
-                DrawElement(element, layout, context);
+                DrawElement(element, rect, layout, context);
                 int lastControl = GUIUtility.GetControlID(FocusType.Passive);
                 RowCommands.After(beforeElement, firstControl, lastControl);
                 if (stored)
@@ -169,7 +169,11 @@ namespace PD.QuetzInspector.Editor.Drawing.Lists
             }
         }
 
-        private static void DrawElement(QuetzProperty element, in RowsLayout layout, DrawContext context)
+        /// <summary>
+        /// The element in the row's middle cell. A list in a HorizontalGroup column or a table cell is pinned to it as a whole, so there the
+        /// element is pinned to its own cell; it would cover the handle and the remove button otherwise.
+        /// </summary>
+        private static void DrawElement(QuetzProperty element, Rect row, in RowsLayout layout, DrawContext context)
         {
             // A PreviewField, MultiLineProperty or TextArea element is recorded with "<List label> [i]" but drawn without it, as Odin does.
             PropertyState state = element.State;
@@ -181,6 +185,7 @@ namespace PD.QuetzInspector.Editor.Drawing.Lists
 
             try
             {
+                using (QuetzLayout.OverrideScope.InnerPinIfPinned(row, layout.Lead, layout.Trail))
                 using (HeldIndentScope.Clear())
                 using (IndentScope.Set(0))
                 using (new LabelWidthScope(layout.LabelWidth))
