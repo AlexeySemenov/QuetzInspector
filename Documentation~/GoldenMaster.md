@@ -367,7 +367,7 @@ when the compare could not start. The report is `<stem>.md` for people and `<ste
   |---|---|
   | `Q28` | `dirtied` of every entry that Odin's drawing dirtied too |
   | `D13` | the height of a field whose `Header` Odin draws twice, and of its ancestors |
-  | `D17` | a list that Odin draws as a reference box: the box itself; the height, x and width of its ancestors; the y of the next sibling; below the root, the x and width of its siblings and their content |
+  | `D17` | a list that Odin draws as a reference box: the box itself; the height, x and width of its ancestors; the y of the next sibling; below the root, the x and width of its siblings, of its ancestors' siblings and of their content |
   | `D18` | the height of a managed reference whose type is missing, and of its ancestors, only where Odin drew it null |
   | `D21` | x and width of a widened row and its content |
   | `D25` | an override flag that Quetz adds inside a managed reference of a prefab. A flag that Quetz lost still fails |

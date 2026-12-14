@@ -183,25 +183,31 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                             }
                         }
 
-                        if (parents[index] < 0)
+                        // Below the root, the box's zero margins change the region's smallest margins: its siblings move sideways (L1). The open
+                        // composite around a drawn box takes the smaller margin, so its own siblings move too, up to the root members or to a
+                        // list, whose rows are laid out one by one.
+                        for (int inner = index; parents[inner] >= 0; inner = parents[inner])
                         {
-                            continue;
-                        }
-
-                        // Below the root, the box's zero margins change the region's smallest margins: its siblings move sideways (L1).
-                        for (int sibling = 0; sibling < records.Count; sibling++)
-                        {
-                            if (sibling == index || parents[sibling] != parents[index])
+                            if (inner != index && (!record.visible || records[parents[inner]].kind == GoldenMasterKinds.List))
                             {
-                                continue;
+                                break;
                             }
 
-                            foreach (string field in new[] { "x", "width" })
+                            string sideways = inner == index ? ": sibling inset (L1 placement)" : ": sibling of an ancestor, inset (L1 placement)";
+                            for (int sibling = 0; sibling < records.Count; sibling++)
                             {
-                                rows.Add(entry.key, pass.Key, Escape(records[sibling].path), field, note + ": sibling inset (L1 placement)");
-                                foreach (string glob in SubtreeGlobs(records[sibling].path))
+                                if (sibling == inner || parents[sibling] != parents[inner])
                                 {
-                                    rows.Add(entry.key, pass.Key, glob, field, note + ": content of an inset sibling");
+                                    continue;
+                                }
+
+                                foreach (string field in new[] { "x", "width" })
+                                {
+                                    rows.Add(entry.key, pass.Key, Escape(records[sibling].path), field, note + sideways);
+                                    foreach (string glob in SubtreeGlobs(records[sibling].path))
+                                    {
+                                        rows.Add(entry.key, pass.Key, glob, field, note + ": content of an inset sibling");
+                                    }
                                 }
                             }
                         }

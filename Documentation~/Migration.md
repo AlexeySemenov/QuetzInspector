@@ -32,6 +32,12 @@ After step 7 a person reviews the reports and makes one commit. Until then **Rol
   caught at the gate, but it costs a rollback.
 - For the command line, close every editor on the project first: a Unity started on a project another editor has open
   refuses it.
+- Optional: choose the plain types that should keep lists drawn by this package. A type without any attribute gets Unity's
+  inspector after the migration, and a row of Unity's lists cannot be dragged to another list, which Odin allowed
+  ([Decisions.md, K38](Decisions.md#k38)). Where people do move rows between the lists of such a type, put Odin's
+  `[ListDrawerSettings]`, without arguments, on one of those lists (`[field: ListDrawerSettings]` on an auto-property)
+  and commit it before **Take snapshot**. The transfer rewrites it like any other attribute, and the snapshot and the
+  verification then compare the type with what Odin drew.
 - Optional, per project, in `Library/QuetzInspector/Migration/`: `gm-allow.tsv`, the golden-master allowlist of known and
   accepted drawing differences ([GoldenMaster.md](GoldenMaster.md#tolerant-compare)), and `heals.tsv`, the drawers that repair
   data while drawing ([GoldenMaster.md](GoldenMaster.md#inspect-all)), and `console-allow.txt`, one substring per line, of
