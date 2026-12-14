@@ -38,6 +38,10 @@ After step 7 a person reviews the reports and makes one commit. Until then **Rol
   `[ListDrawerSettings]`, without arguments, on one of those lists (`[field: ListDrawerSettings]` on an auto-property)
   and commit it before **Take snapshot**. The transfer rewrites it like any other attribute, and the snapshot and the
   verification then compare the type with what Odin drew.
+- Look for types that Odin was told not to draw: the entries of `drawingConfig` in Odin's `InspectorConfig.asset` with an empty
+  `EditorTypeName`. They get Unity's inspector today, and the choice goes with Odin's folder. Where this package would draw such
+  a type after the migration and should not, put `[PD.QuetzInspector.DisableQuetzInspector]` on it and commit it before
+  **Take snapshot**. The name is written in full because the file still imports Odin's namespace.
 - Optional, per project, in `Library/QuetzInspector/Migration/`: `gm-allow.tsv`, the golden-master allowlist of known and
   accepted drawing differences ([GoldenMaster.md](GoldenMaster.md#tolerant-compare)), and `heals.tsv`, the drawers that repair
   data while drawing ([GoldenMaster.md](GoldenMaster.md#inspect-all)), and `console-allow.txt`, one substring per line, of

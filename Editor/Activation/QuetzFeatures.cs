@@ -15,7 +15,7 @@ namespace PD.QuetzInspector.Editor.Activation
     /// </summary>
     internal static class QuetzFeatures
     {
-        private const string BaseVersion = "0.1.0";
+        private const string BaseVersion = "0.2.0";
         private const int GitTimeoutMilliseconds = 10000;
         private const int ShortHashLength = 7;
 
@@ -45,8 +45,8 @@ namespace PD.QuetzInspector.Editor.Activation
         }
 
         /// <summary>
-        /// "0.1.0+&lt;short commit&gt;[-dirty]" of the package source: the commit a git install was resolved to, or the git state of a local
-        /// or embedded package folder; "0.1.0" otherwise.
+        /// "0.2.0+&lt;short commit&gt;[-dirty]" of the package source: the commit a git install was resolved to, or the git state of a local
+        /// or embedded package folder; "0.2.0" otherwise.
         /// </summary>
         public static string Version
         {
