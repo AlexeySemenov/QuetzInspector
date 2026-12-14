@@ -1,6 +1,6 @@
 {
   "name": "com.pd.quetzinspector",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "displayName": "Quetz Inspector",
   "description": "An inspector extender for Unity, source-compatible with a subset of Odin Inspector's attribute API, with a migration wizard.",
   "unity": "2022.3",

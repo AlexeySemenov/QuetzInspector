@@ -3,7 +3,7 @@
 An inspector extender for Unity. Its attributes follow the names and signatures of a subset of Odin Inspector's, so
 code that uses that subset moves over by swapping `using Sirenix.OdinInspector;` for `using PD.QuetzInspector;`.
 
-Status: **0.2.1, early.**
+Status: **0.2.2, early.**
 
 What works today:
 
@@ -74,7 +74,7 @@ What is not there yet:
 Add the package by git URL, pinned to a tag:
 
 ```json
-"com.pd.quetzinspector": "<git url>#v0.2.1"
+"com.pd.quetzinspector": "<git url>#v0.2.2"
 ```
 
 While Odin is installed (`ODIN_INSPECTOR` is defined), the package changes no inspector. Its fallback editors switch
