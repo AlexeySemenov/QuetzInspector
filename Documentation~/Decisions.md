@@ -1262,6 +1262,8 @@ L30 and K35–K37, with L23, L26, L29, K5, K6, K19, K26–K30 and K34 amended.
 | [K35](#k35) | Copy and Paste Element |
 | [K36](#k36) | A table drawn as a list |
 | [K37](#k37) | Several objects of a type with a single-object editor |
+| [K38](#k38) | Rows dragged between lists |
+| [K39](#k39) | Long strings and lists over several targets |
 
 ### L1
 
@@ -2245,7 +2247,8 @@ Duplicate or Delete Array Element, an undo, a project callback, a script.
   object field refuses one (a list of an asset, `AssetsOnly`), are refused. A GameObject gives its component of the
   element type. A row of another list has rules of its own ([K38](#k38)).
 - **Shared rows.** With several targets the rows drawn are the smallest per-target length. Unity's `arraySize` of a
-  `List<T>` over several targets is the first target's ([Spikes.md, SP9](Spikes.md#editor-facts-the-collections-rest-on)).
+  `List<T>` over several targets can be the first target's
+  ([Spikes.md, SP9](Spikes.md#editor-facts-the-collections-rest-on)).
 - **Undo after a project's repair.** Ctrl+Z restores the array, not what a handler or `OnValidate` did without Undo.
   After `×`, `Clear Collection` or a shrink on a catalog whose handler destroys the removed sub-assets without Undo,
   Ctrl+Z brings the entries back as Missing references, and a save writes them as `{fileID: 0}`. After a drag-in, the
@@ -2524,6 +2527,23 @@ destroy sub-assets and save.
     row's own list.
   - In a list with a missing type, a reorder that shifts its slot still loses the data, as before ([K29](#k29)).
   - The path in the warning about a copy that differs counts the new element, so it can be one index too high.
+
+### K39
+
+**Long strings and lists over several targets** ([Spikes.md, SP15](Spikes.md#editor-facts-the-collections-rest-on)).
+
+- **Unity's limit.** Over several objects Unity compares and lists an array only up to
+  `SerializedObject.maxArraySizeForMultiEditing`, 64 by default, and a string is an array of its UTF-8 bytes. Past the
+  limit two different strings of one length read as equal: the field showed the first target's text without `—`, and
+  picking that text did not write it to the other targets. A list with more than 64 rows in every target read `Empty`,
+  and `Set Collection Size` started at 0.
+- **Quetz** raises the limit to 4,096 for every tree with several targets. The mixed look, the rows, the write and
+  Unity's own controls inside the tree follow from that; no drawer compares strings itself.
+- **Why not higher.** Unity compares every array again after each change. With two objects of 1,000 rows and 1,000 floats
+  a change costs 11 ms on 6000.3 and 23 ms on 2022.3, against 1 and 2 ms before; a draw without a change costs the same
+  as before. Without a limit, two objects with 1 MB of bytes and 10,000 rows took over a second per change. The longest
+  list drawn in the production projects has 226 rows.
+- **Limit.** A string or list longer than 4,096 still reads as described above.
 
 ## Departures from Odin
 

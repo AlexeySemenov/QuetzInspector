@@ -19,6 +19,12 @@ namespace PD.QuetzInspector.Editor
     /// <summary>The members of the inspected objects, as Quetz draws them.</summary>
     public sealed class QuetzPropertyTree : IDisposable
     {
+        /// <summary>
+        /// The longest array Unity compares and lists over several targets; its default is 64, and a string is an array of its UTF-8 bytes. Past
+        /// the limit two different strings of one length read as equal, and a list as empty (Decisions.md, K39).
+        /// </summary>
+        private const int MultiEditArrayLimit = 4096;
+
         private readonly object[] weakTargets;
         private readonly Object[] targets;
         private List<QuetzProperty> rootProperties;
@@ -54,6 +60,14 @@ namespace PD.QuetzInspector.Editor
             for (int i = 0; i < targets.Length; i++)
             {
                 weakTargets[i] = targets[i];
+            }
+
+            if (targets.Length > 1 && serializedObject.maxArraySizeForMultiEditing < MultiEditArrayLimit && TargetsAlive())
+            {
+                // Unity works out its mixed flags again only after both calls; until then they belong to other properties.
+                serializedObject.maxArraySizeForMultiEditing = MultiEditArrayLimit;
+                serializedObject.SetIsDifferentCacheDirty();
+                serializedObject.Update();
             }
 
             RootType = targets.Length > 0 && targets[0] != null ? targets[0].GetType() : typeof(Object);

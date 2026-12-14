@@ -250,12 +250,13 @@ built. Where a fact came from Unity's own assemblies, it was read from their IL,
 | SP6 | What is the `prefabOverride` of a list in Odin's dumps? | The flag of its `Array.size`: in a production project's golden master the 66 overridden lists are exactly those whose length is overridden; 42 lists with only their elements overridden, which Unity's own flag marks, are false. A managed reference's record follows the property's own flag only for a new or retyped reference | yes | yes |
 | SP7 | When does `EditorUtility.GetDirtyCount` move? | `DuplicateCommand` or `DeleteCommand` with Apply, and Unity's own Duplicate and Delete menu functions, add 1 (on 2022.3 the menu's Duplicate adds 2), and do not rebuild the Inspector's editors. Undo and redo add 1 to 3. A project write with `SetDirty` adds 1, without it 0. `SaveAssets` resets the count to 0, and a reimport after a save leaves it at 0 and keeps the object | yes | yes |
 | SP8 | Does an `AdvancedDropdownItem.id` that the caller sets reach `ItemSelected`? | No. The items carry Unity's own ids, and a value set through `id` does not hold | yes | not run |
-| SP9 | What does `SerializedProperty.arraySize` report for a `List<T>` over several targets of different lengths? | The first target's length, not the smallest | yes | not run |
+| SP9 | What does `SerializedProperty.arraySize` report for a `List<T>` over several targets of different lengths? | The smallest length. After a managed reference whose type differs between the targets, the first target's length | yes | yes |
 | SP10 | How does Unity handle the Duplicate, Delete, SoftDelete, Copy and Paste commands for a property? | At the next `BeginProperty` or `EndProperty` of the property whose last control has keyboard focus, whatever `editingTextField` says: Delete and SoftDelete queue a `DeleteCommand` until the property stack empties, Duplicate calls `DuplicateCommand`, Copy and Paste go through the property clipboard. It uses the ValidateCommand without acting on it. The IL of these methods is the same on both versions | yes | yes |
 | SP11 | How does GUILayout lay out nothing? | `GUILayout.Space(0)` is passed over for margins: 0 wide, at the previous block's bottom, and the next block keeps its 2 px gap. An empty vertical group with `GUIStyle.none` stretches to the full width, 0 high, and adds a margin gap | yes | not run |
 | SP12 | What does a save write after Ctrl+Z brought back a reference to a sub-asset that was destroyed without Undo? | `{fileID: 0}`, not the old file id. Unity keeps the loaded object in memory, which still reads as a dangling reference until the asset reloads | yes | yes |
 | SP13 | What does `Undo.GetCurrentGroupName()` return after an empty `Undo.IncrementCurrentGroup()`? | On 2022.3 the previous step's name; on 6000.3 the name of the last record | yes | yes |
 | SP14 | How do synthetic events behave on list headers? | A synthetic `ContextClick` reads as `Ignore` outside a real click, so a menu cannot be driven by script. Unity's foldout uses the first `DragUpdated` over it to start its hover-to-open timer, so a single synthetic `DragUpdated` over a header's title reads visual mode None | yes | not run |
+| SP15 | What does Unity report over several targets for an array longer than `SerializedObject.maxArraySizeForMultiEditing` (64 by default)? Read on 2026-12-14 | Only whether the lengths differ. With equal lengths `hasMultipleDifferentValues` is false whatever the arrays hold. When every target's array is past the limit, `arraySize` is 0 and no element is found. A string counts as an array of its UTF-8 bytes, and an `AnimationCurve` with more than 64 keys has the same gap. `stringValue` then skips a write that equals the first target's text. `DataEquals` and `contentHash` on one target each stay right. A raised limit takes effect after `SetIsDifferentCacheDirty` and `Update`; until then the mixed flags belong to other properties | yes | yes |
 
 ### What the collections do because of this
 
@@ -273,6 +274,8 @@ built. Where a fact came from Unity's own assemblies, it was read from their IL,
   after a save is seen (SP7; [Decisions.md, K26](Decisions.md#k26)).
 - **Dropdown picks** are mapped back to items by reference, then by a unique name, never by `id` (SP8).
 - **Shared rows** take the smallest per-target length, read per target (SP9; [Decisions.md, K27](Decisions.md#k27)).
+- **Long strings and lists** over several targets: the tree raises Unity's limit (SP15;
+  [Decisions.md, K39](Decisions.md#k39)).
 - **Row commands** are taken before a row's first control, so Unity's property handling never acts on a row
   (SP10; [Decisions.md, Q15](Decisions.md#q15)).
 - **A null `CompletelyHidden` member** is a zero space on 6000.3 and an empty block on 2022.3, the shapes Odin records on
@@ -282,7 +285,7 @@ built. Where a fact came from Unity's own assemblies, it was read from their IL,
 
 ### Left for a person
 
-- SP8, SP9, SP11 and SP14 on 2022.3.
+- SP8, SP11 and SP14 on 2022.3.
 - A real right-click and a real drag on lists and managed references, on both versions (SP1, SP14).
 
 ## Editor facts the parity round rests on

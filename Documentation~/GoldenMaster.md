@@ -720,8 +720,10 @@ on every lane. Two fresh Quetz dumps of each lane matched line for line. No allo
   editor edits one object only.
 - **The 13 entries of the 2022.3 project that failed before.** Nine catalogs failed on the null state of their
   references, and no longer do, because the recorder reads it from the serialized property: seven are exact, and two keep
-  only the row widths of departure D21. Two pairs differ in a string the project's own drawer repairs (Q28). Two
-  configs differ by Odin Validator's boxes, under a `[SerializeReference]` bool and under broken references
+  only the row widths of departure D21. Two pairs differed in a string of more than
+  64 bytes, which Unity compares by its length alone over several objects; the cause given here before, a repair by the
+  project's own drawer, was wrong, and they match since [K39](Decisions.md#k39). Two configs differ by Odin Validator's
+  boxes, under a `[SerializeReference]` bool and under broken references
   ([Decisions.md, O17, O18](Decisions.md#later-observations)).
 - **The oracle** covers 17 entries of the fixtures, with no mismatch and no stale row; `guiEnabled` matched on all 8,152
   visible records of each version.
