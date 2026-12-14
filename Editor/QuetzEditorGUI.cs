@@ -15,6 +15,12 @@ namespace PD.QuetzInspector.Editor
         private static readonly SkinIcon plusIcon = new SkinIcon("Toolbar Plus");
         private static readonly GUIContent plusContent = new GUIContent();
 
+        // What GUILayoutUtility.GetLastRect answers while the current event is already used, as it is right after a clicked button.
+        private static readonly Rect usedEventRect = new Rect(0f, 0f, 1f, 1f);
+
+        // The toolbar button the current event clicked; null once another toolbar button is drawn.
+        private static Rect? clickedButton;
+
         /// <summary>Draws a toolbar-style icon button in the current horizontal layout and returns true when clicked.</summary>
         public static bool ToolbarButton(SdfIconType icon, bool ignoreGUIEnabled)
         {
@@ -26,7 +32,11 @@ namespace PD.QuetzInspector.Editor
 
             try
             {
-                return GUILayout.Button(GetIconContent(icon), EditorStyles.toolbarButton, GUILayout.Width(ToolbarButtonWidth));
+                GUIContent content = GetIconContent(icon);
+                Rect rect = GUILayoutUtility.GetRect(content, EditorStyles.toolbarButton, GUILayout.Width(ToolbarButtonWidth));
+                bool clicked = GUI.Button(rect, content, EditorStyles.toolbarButton);
+                clickedButton = clicked ? rect : (Rect?)null;
+                return clicked;
             }
             finally
             {
@@ -36,8 +46,9 @@ namespace PD.QuetzInspector.Editor
 
         /// <summary>
         /// Opens a searchable dropdown below <paramref name="activatorRect"/>, a GUI-space rect such as
-        /// <c>GUILayoutUtility.GetLastRect()</c> right after the button that opened it. A '/' in an item name nests it.
-        /// Call it inside a GUI event.
+        /// <c>GUILayoutUtility.GetLastRect()</c> right after the button that opened it: the click has used the event by then and Unity
+        /// answers no rect, so the dropdown opens below the clicked toolbar button, or at the mouse after any other button. A '/' in an
+        /// item name nests it. Call it inside a GUI event.
         /// </summary>
         public static void ShowDropdown<T>(Rect activatorRect, string title, IReadOnlyList<T> items, Func<T, string> getItemName, Action<T> onSelected)
         {
@@ -56,7 +67,18 @@ namespace PD.QuetzInspector.Editor
                 };
             }
 
-            QuetzDropdown.Show(activatorRect, title, items, getItemName, confirm);
+            QuetzDropdown.Show(ResolveActivator(activatorRect), title, items, getItemName, confirm);
+        }
+
+        private static Rect ResolveActivator(Rect activatorRect)
+        {
+            Event current = Event.current;
+            if (current == null || current.type != EventType.Used || activatorRect != usedEventRect)
+            {
+                return activatorRect;
+            }
+
+            return clickedButton ?? new Rect(current.mousePosition, Vector2.zero);
         }
 
         private static GUIContent GetIconContent(SdfIconType icon)
