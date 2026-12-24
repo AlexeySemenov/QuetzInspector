@@ -9,8 +9,8 @@ using UnityEngine;
 namespace PD.QuetzInspector.Editor.Drawing
 {
     /// <summary>
-    /// Draws one node in its own block: hidden nodes take no space but count as drawn, a group none of whose members is
-    /// visible is not drawn at all (Decisions.md, K4), the decorator rows go above the block and the rest of the node's drawer chain draws inside it,
+    /// Draws one node in its own block: hidden nodes, and groups none of whose members is visible (Decisions.md, K4), take
+    /// no space but count as drawn, the decorator rows go above the block and the rest of the node's drawer chain draws inside it,
     /// and on Repaint the rect from the first decorator row to the end of the block (each edge at its rounded exact position, FractionalLayout),
     /// the draw count and GUI.enabled are stored for the recorder. A node that takes no space this frame (a null CompletelyHidden member on
     /// 6000.3) leaves a zero space instead of a block.
@@ -24,7 +24,7 @@ namespace PD.QuetzInspector.Editor.Drawing
         {
             PropertyState state = node.State;
             bool repaint = Event.current.type == EventType.Repaint;
-            if (!state.Visible)
+            if (!IsDrawnAsBlock(node))
             {
                 if (repaint)
                 {
@@ -32,11 +32,6 @@ namespace PD.QuetzInspector.Editor.Drawing
                     state.DrawCount++;
                 }
 
-                return;
-            }
-
-            if (node.Kind == PropertyKind.Group && !AnyMemberVisible(node))
-            {
                 return;
             }
 

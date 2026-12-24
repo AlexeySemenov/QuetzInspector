@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PD.QuetzInspector.Editor.Activation;
+using PD.QuetzInspector.Editor.Drawing;
 using PD.QuetzInspector.Editor.Drawing.Lists;
 using PD.QuetzInspector.Editor.Drawing.ManagedReferences;
 using PD.QuetzInspector.Editor.State;
@@ -133,6 +134,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             PropertyState state = node.State;
             bool isGroup = node.Kind == PropertyKind.Group;
             bool isMethod = node.Kind == PropertyKind.Method;
+            bool visible = PropertyDrawing.IsDrawnAsBlock(node);
             Rect rect = state.LastDrawnRect;
 
             // AssetSelector: Odin records the label hidden while it draws it (Decisions.md Q18).
@@ -144,8 +146,8 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 kind = node.RecordKind,
                 label = labelHidden ? string.Empty : state.Label.text,
                 labelHidden = labelHidden,
-                labelSource = isGroup || isMethod || !state.Visible ? GoldenMasterKinds.LabelCached : GoldenMasterKinds.LabelDrawn,
-                visible = state.Visible,
+                labelSource = isGroup || isMethod || !visible ? GoldenMasterKinds.LabelCached : GoldenMasterKinds.LabelDrawn,
+                visible = visible,
                 enabled = state.OwnEnabled,
                 expanded = state.Expanded,
                 depth = depth,
@@ -158,7 +160,7 @@ namespace PD.QuetzInspector.Editor.Diagnostics
                 width = GoldenMasterFormat.Round(rect.width),
                 height = GoldenMasterFormat.Round(rect.height),
                 guiEnabled = state.GuiEnabled,
-                messages = state.Visible ? state.Messages.RecordTexts() : Array.Empty<string>()
+                messages = visible ? state.Messages.RecordTexts() : Array.Empty<string>()
             };
 
             QuetzProperty group = isGroup ? node : node.Parent != null && node.Parent.Kind == PropertyKind.Group ? node.Parent : null;

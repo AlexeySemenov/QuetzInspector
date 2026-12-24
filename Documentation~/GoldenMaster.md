@@ -192,7 +192,8 @@ drawing stored:
 
 - **Drawn.** A node counts as drawn once a Repaint drew it.
   - A member hidden by a condition counts as drawn: it is recorded with a zero rect, `visible` false and no children.
-  - A group none of whose members is visible is not recorded.
+  - So does a group none of whose members is visible, at the root or in a stack of members; as a column of a
+    `HorizontalGroup` neither is recorded.
   - The children of a node that was never drawn are not visited. The `x` and `y` of a `MinMaxSlider` member are never
     drawn, so never recorded, as in Odin.
 - **Rects** follow Odin's rule for rows of fractional height: a block spans from the rounded exact start of its first
@@ -205,8 +206,9 @@ drawing stored:
   methods. A Unity-object member that `AssetSelector` draws records `label` `""` and `labelHidden` true while its
   label is drawn, as Odin records it ([Decisions.md, Q18](Decisions.md#q18)).
 - **`enabled` and `guiEnabled`.**
-  - `enabled` is Odin's flag: the member's own `EnableIf` and `DisableIf` only. Odin also writes true under `ReadOnly`,
-    inside a disabled composite and on a get-only property, so the compare ignores it.
+  - `enabled` is Odin's flag: the member's own `EnableIf`, `DisableIf`, `DisableInPlayMode` and `DisableInEditorMode`
+    only. Odin also writes true under `ReadOnly`, inside a disabled composite and on a get-only property, so the compare
+    ignores it.
   - `guiEnabled`, which only Quetz writes, is `GUI.enabled` as the node starts drawing. The Odin bridge writes false.
 - **`valueState`,** when several targets disagree:
   - `referenceValueConflict` for a Unity object, and for a managed reference whose runtime types differ;
@@ -311,7 +313,7 @@ when the compare could not start. The report is `<stem>.md` for people and `<ste
   - **Compared exactly:** `unityPath`, `kind`, `depth`, `siblingIndex`, `groupKind`, `groupId`, `valueType`,
     `managedType`, `label`, `labelHidden`, `visible`, `valueState`, `prefabOverride` and `expanded`; from phase 4 also
     `listCount`, `targetCounts` and `targetManagedTypes`.
-  - **`attributes`** are compared as a set, restricted to the 40 attributes of the API and `Header`, `Space`, `Range`,
+  - **`attributes`** are compared as a set, restricted to the 44 attributes of the API and `Header`, `Space`, `Range`,
     `Min`, `TextArea`, `Multiline`, `Tooltip`, `ColorUsage`, `GradientUsage`, `Delayed` and `InspectorName`.
   - **Ignored:** `labelSource`, `value`, `enabled`, `guiEnabled`, the `list*` fields, `targetManagedTypes` and
     `targetCounts` before phase 4, and `messages`, which only the oracle checks ([Messages](#messages)).
@@ -349,7 +351,7 @@ when the compare could not start. The report is `<stem>.md` for people and `<ste
 - **Entry status.** `exact` (no difference), `modelOnly`, `allowed` (only allowlisted differences) or `failed`.
 - **Allowlist** (`-gmAllow`). A UTF-8 TSV with `#` comments and one rule per line:
   `reason <TAB> entry glob <TAB> pass <TAB> path glob <TAB> field <TAB> note`.
-  - `reason` names who owns the difference: `A1`–`A6` and `D1`–`D28` from [Decisions.md](Decisions.md), a `Q` id, or
+  - `reason` names who owns the difference: `A1`–`A6` and `D1`–`D29` from [Decisions.md](Decisions.md), a `Q` id, or
     `QUETZ` for a deliberate difference that has no departure id. From phase 6 on the note of a `QUETZ` row must cite a
     `Decisions.md` id.
   - `P3`, `P4` and `P6` name drawing that a later phase delivers, and `FIX` a defect still to fix. Each is an error once
@@ -737,3 +739,18 @@ on every lane. Two fresh Quetz dumps of each lane matched line for line. No allo
   that was not there before, and Inspect All was clean on 797, 1,291 and 129 objects of the 6000.3 projects. On the
   2022.3 project, 2,825 objects, it reported the 127 heals the project's drawers make and console errors that come from
   Unity's shaders and the project itself.
+
+## The attributes that follow the editor's mode (Unity 6000.3.20f1 and 2022.3.62f2, 2026-12-24)
+
+A dump is taken in edit mode, so the new fixture `QuetzPlayModeFixture` was compared twice.
+
+- **Golden master.** Fresh dumps of the parity fixtures from both tools, 128 entries on each version: 103 exact and 25
+  allowed on 6000.3, 101 and 27 on 2022.3, none failed. The fixture's asset and its type default are the two new entries,
+  allowed for one field, the height of an opened table that Odin's dump records before Odin has measured its rows
+  ([Decisions.md, L26](Decisions.md#l26)). Every other entry has the status it had before.
+- **Both modes.** A script outside the package drew the fixture in one window in edit mode, in play mode, in play mode
+  with a new inspector, and in edit mode again, under Odin and under Quetz on both versions, and compared the state, the
+  vertical position and the height of every drawn member (of a table's cells the state only). Two things differ: the
+  member that two attributes hide, one per mode (departure [D29](Decisions.md#departures-from-odin)), and the members
+  with `DisableInEditorMode` in the inspector that stays open ([K40](Decisions.md#k40)).
+- **Inspect All** was clean on the fixtures of 6000.3.

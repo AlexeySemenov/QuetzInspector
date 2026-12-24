@@ -1,0 +1,118 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f8a6dedd910c43568af0238cbb8dec2f, type: 3}
+  m_Name: QuetzPlayModeFixture
+  m_EditorClassIdentifier: Assembly-CSharp::PD.QuetzParityFixtures.QuetzPlayModeFixture
+  plain: 1
+  editOnly: 2
+  playOnly: 3
+  lockedInPlay: 4
+  lockedInEditor: 5
+  never: 6
+  alwaysLocked: 7
+  condition: 1
+  negative: 0
+  editOnlyShown: 8
+  editOnlyHidden: 9
+  playOnlyShown: 10
+  lockedInPlayEnabled: 11
+  lockedInEditorEnabled: 12
+  lockedInPlayDisabled: 13
+  lockedInPlayReadOnly: 14
+  editOnlyDecorated: 15
+  playOnlyDecorated: 16
+  lockedInPlayDecorated: {fileID: 0}
+  lockedInEditorDecorated: {fileID: 0}
+  editOnlyList: 0100000002000000
+  playOnlyList: 0300000004000000
+  lockedInPlayList: 0500000006000000
+  lockedInEditorList: 0700000008000000
+  table:
+  - id: row
+    editColumn: 1
+    liveColumn: 2
+    lockedColumn: 3
+  - id: row
+    editColumn: 1
+    liveColumn: 2
+    lockedColumn: 3
+  editOnlyStats:
+    health: 10
+    editNote: 1
+    liveNote: 2
+    speed: 1.5
+  playOnlyStats:
+    health: 10
+    editNote: 1
+    liveNote: 2
+    speed: 1.5
+  lockedInPlayStats:
+    health: 10
+    editNote: 1
+    liveNote: 2
+    speed: 1.5
+  lockedInEditorStats:
+    health: 10
+    editNote: 1
+    liveNote: 2
+    speed: 1.5
+  lockedInEditorInline:
+    health: 10
+    editNote: 1
+    liveNote: 2
+    speed: 1.5
+  lockedInEditorVector: {x: 1, y: 2, z: 3}
+  typeHidden:
+    value: 3
+  typeLocked:
+    value: 4
+  typeLockedList:
+  - value: 4
+  editOnlyRule:
+    rid: 1698761412006641669
+  playOnlyRule:
+    rid: 1698761412006641670
+  lockedInPlayRule:
+    rid: 1698761412006641671
+  lockedInEditorRule:
+    rid: 1698761412006641672
+  rowEditOnly: 1
+  rowPlayOnly: 2
+  rowAlways: 3
+  boxEditOnly: 1
+  boxPlayOnly: 2
+  boxLockedInPlay: 3
+  boxLockedInEditor: 4
+  columnEditOnly: 1
+  columnPlayOnly: 2
+  columnAlways: 3
+  boxMixedEditOnly: 5
+  boxMixedAlways: 6
+  references:
+    version: 2
+    RefIds:
+    - rid: 1698761412006641669
+      type: {class: QuetzPlayModeFixture/CountRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        count: 1
+    - rid: 1698761412006641670
+      type: {class: QuetzPlayModeFixture/CountRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        count: 1
+    - rid: 1698761412006641671
+      type: {class: QuetzPlayModeFixture/CountRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        count: 1
+    - rid: 1698761412006641672
+      type: {class: QuetzPlayModeFixture/CountRule, ns: PD.QuetzParityFixtures, asm: Assembly-CSharp}
+      data:
+        count: 1

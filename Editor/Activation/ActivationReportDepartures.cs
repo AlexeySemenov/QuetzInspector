@@ -42,12 +42,24 @@ namespace PD.QuetzInspector.Editor.Activation
             typeof(AssetsOnlyAttribute), typeof(MinMaxSliderAttribute)
         };
 
+        // The attributes that decide whether a member is shown, and whether it can be edited: a member with several of one kind falls under D29.
+        private static readonly Type[] visibility =
+        {
+            typeof(ShowIfAttribute), typeof(HideIfAttribute), typeof(HideInPlayModeAttribute), typeof(HideInEditorModeAttribute)
+        };
+
+        private static readonly Type[] enabling =
+        {
+            typeof(EnableIfAttribute), typeof(DisableIfAttribute), typeof(DisableInPlayModeAttribute), typeof(DisableInEditorModeAttribute)
+        };
+
         // Mirrors the departure tables of Documentation~/Decisions.md, section "Departures from Odin"; keep the two in step. Each rule
         // names the attribute whose drawing departs from Odin and, where the document narrows it, the condition. Departures that no
         // attribute selects are not listed per member: A2 and A4 (every object field), D3 (every list), D19 (every list: a dragged row goes only
         // to a list of the same kind and type, and both lists must be in inspectors Quetz draws), D6 (types with only a UI Toolkit drawer), D7
         // and D20's vector presets (context menus), D11 (every LayerMask), D17 (an empty array whose instance another member shares: a value),
-        // D21 (a row whose content is wider than the inspector: a layout) and D26 (residuals of 1 to 3 px: a layout). A6 is decided in Collect.
+        // D21 (a row whose content is wider than the inspector: a layout) and D26 (residuals of 1 to 3 px: a layout). A6 and D29 are
+        // decided in Collect.
         private static readonly Rule[] rules =
         {
             new Rule(typeof(ShowIfAttribute), "ShowIf", (attribute, facts) => ((ShowIfAttribute)attribute).Animate, "A1"),
@@ -62,6 +74,8 @@ namespace PD.QuetzInspector.Editor.Activation
             new Rule(typeof(DelayedPropertyAttribute), "DelayedProperty", null, "D2"),
             new Rule(typeof(EnableIfAttribute), "EnableIf on a managed reference", (attribute, facts) => facts.IsManagedReference, "D4"),
             new Rule(typeof(DisableIfAttribute), "DisableIf on a managed reference", (attribute, facts) => facts.IsManagedReference, "D4"),
+            new Rule(typeof(DisableInPlayModeAttribute), "DisableInPlayMode on a managed reference", (attribute, facts) => facts.IsManagedReference, "D4"),
+            new Rule(typeof(DisableInEditorModeAttribute), "DisableInEditorMode on a managed reference", (attribute, facts) => facts.IsManagedReference, "D4"),
             new Rule(typeof(RequiredAttribute), "Required", null, "D5"),
             new Rule(typeof(ValidateInputAttribute), "ValidateInput", null, "D5"),
             new Rule(typeof(InlineEditorAttribute), "InlineEditor, CompletelyHidden list",
@@ -97,7 +111,7 @@ namespace PD.QuetzInspector.Editor.Activation
             "A6", "On a field with both a Unity decorator and a Unity attribute drawer, Quetz's messages are drawn above the decorator.",
             "D1", "An edited value is clamped to MinValue and MaxValue every time; on a vector only the edited component.",
             "D2", "DelayedProperty commits on Enter and on focus loss.",
-            "D4", "A managed-reference foldout stays clickable under a false EnableIf.",
+            "D4", "A managed-reference foldout stays clickable under every attribute that disables it.",
             "D5", "Validation runs on every selected object and shows the first failing object's message.",
             "D8", "A null element in a CompletelyHidden inline-editor list gets a visible object-field row.",
             "D9", "A returning CustomAddFunction runs once on each selected object's own instance.",
@@ -112,7 +126,8 @@ namespace PD.QuetzInspector.Editor.Activation
             "D23", "A list with a void CustomAddFunction or a CustomRemoveElementFunction refuses drops and Paste Element, Clear Collection runs the remove function for each element, and its rows offer no Unity array-element menu items.",
             "D24", "A TableList row of an element without members (an object, a string, a number) shows the element's value.",
             "D25", "Inside a managed reference of a prefab instance or variant, overridden members keep Unity's bold label, blue bar and Revert.",
-            "D28", "A void CustomAddFunction runs once on each selected object's own instance."
+            "D28", "A void CustomAddFunction runs once on each selected object's own instance.",
+            "D29", "Several conditions of one kind on a member all count, in any order: any of them can hide or disable it."
         };
 
         private const BindingFlags DeclaredMembers = BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public |
@@ -143,6 +158,16 @@ namespace PD.QuetzInspector.Editor.Activation
             if (HasAny(facts.Own, messageAttributes) && HasUnityDecoratorAndDrawer(facts.Own))
             {
                 hits.Add(new ActivationDepartureHit("A6", "messages beside a Unity decorator and attribute drawer"));
+            }
+
+            if (HasSeveral(facts, visibility))
+            {
+                hits.Add(new ActivationDepartureHit("D29", "several visibility conditions"));
+            }
+
+            if (HasSeveral(facts, enabling))
+            {
+                hits.Add(new ActivationDepartureHit("D29", "several enabling conditions"));
             }
         }
 
@@ -256,6 +281,26 @@ namespace PD.QuetzInspector.Editor.Activation
             }
 
             return false;
+        }
+
+        /// <summary>Whether the member, or its declared type, carries more than one attribute of <paramref name="kind"/>.</summary>
+        private static bool HasSeveral(ActivationMemberFacts facts, Type[] kind)
+        {
+            return CountOf(facts.Own, kind) + CountOf(facts.OfValueType, kind) > 1;
+        }
+
+        private static int CountOf(Attribute[] attributes, Type[] types)
+        {
+            int count = 0;
+            foreach (Attribute attribute in attributes)
+            {
+                if (Array.IndexOf(types, attribute.GetType()) >= 0)
+                {
+                    count++;
+                }
+            }
+
+            return count;
         }
 
         private static bool HasAny(Attribute[] attributes, Type[] types)

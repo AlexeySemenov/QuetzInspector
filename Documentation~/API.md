@@ -10,12 +10,20 @@ refs, and they would not have compiled. They are `TitleGroup`, `PropertyTooltip`
 the `ListDrawerSettings` members `OnBeginListElementGUI` and `OnEndListElementGUI`. Their signatures come from Odin's
 public XML documentation; their counts cover those two working lines only.
 
+Amended on purpose on 2026-12-24: `HideInPlayMode` had arrived on four branches of one project that has not moved yet, on
+a `[ShowInInspector]` property. Its three counterparts, `HideInEditorMode`, `DisableInPlayMode` and `DisableInEditorMode`,
+came with it, though no live branch uses them, because a project that hides a member in one mode soon needs the others.
+Their constructors and `AllowMultiple` were checked by compiling uses against Odin, their other attributes come from its
+public documentation, and their behaviour was observed ([Decisions.md, K40](Decisions.md#k40)). Odin's are not sealed;
+these are, because no project derives from them.
+
 Rules:
 
 - Attribute names, constructor shapes and named arguments mirror Odin's public API, so a migrated file only
   swaps `using Sirenix.OdinInspector;` for `using PD.QuetzInspector;`.
-- Only forms found on a live branch exist. Any other Odin overload or named argument fails to compile (CS1729,
-  CS1739) instead of degrading silently. Adding one later is a deliberate change to this file.
+- Only forms found on a live branch exist, but for the three play-mode attributes named above. Any other Odin overload
+  or named argument fails to compile (CS1729, CS1739) instead of degrading silently. Adding one later is a deliberate
+  change to this file.
 - Every attribute derives from `System.Attribute` (never `UnityEngine.PropertyAttribute`) and carries
   `[Conditional("UNITY_EDITOR")]`, so applications are stripped from players while argument expressions still
   compile there. The support types carry no `[Conditional]`, because players execute them.
@@ -24,7 +32,7 @@ Rules:
 Notation: `AU(targets, AllowMultiple, Inherited)`; the default is `AU(All, false, true)`. `DAL` marks
 `[DontApplyToListElements]`: on a list field the attribute applies to the list only, never to its elements.
 
-## Attributes (40)
+## Attributes (44)
 
 | # | Attribute | AU | Constructors | Fields and properties | Forms found |
 |---|---|---|---|---|---|
@@ -68,6 +76,10 @@ Notation: `AU(targets, AllowMultiple, Inherited)`; the default is `AU(All, false
 | 38 | `Button` : `ShowInInspector` | `(Method, false, false)` | `()`, `(string name)`, `(string name, ButtonSizes buttonSize)` | `Name`, `ButtonHeight`, `DirtyOnClick = true` | `()` 22, `(string)` 41, `(nameof)` 1, `(string, Large)` 2 |
 | 39 | `TitleGroup` : `PropertyGroup` | `(All, true, true)` | `(string title)` | group fields | `(string)` 1, the parent of a `HorizontalGroup("Title/Row")` path |
 | 40 | `PropertyTooltip` | default, DAL | `(string tooltip)` | `Tooltip` | 1, on a `[ShowInInspector]` property |
+| 41 | `HideInPlayMode` | default, DAL | `()` | — | 1, on a `[ShowInInspector]` property, on four branches |
+| 42 | `HideInEditorMode` | default, DAL | `()` | — | none |
+| 43 | `DisableInPlayMode` | default, DAL | `()` | — | none |
+| 44 | `DisableInEditorMode` | default, DAL | `()` | — | none |
 
 `ListDrawerSettings` members:
 

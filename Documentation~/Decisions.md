@@ -1052,9 +1052,11 @@ right-click on a row under Odin adds Unity's array-element items. In Quetz, the 
   - **Under a false `EnableIf`,** the composite is clickable but the managed reference is not.
     - Clicks on its arrow or label do nothing.
     - If it was expanded when it became disabled, it stays expanded with greyed children and cannot be collapsed.
+  - **Under `DisableIf(true)`, `DisableInPlayMode` and `DisableInEditorMode`** the managed reference is locked in the same
+    way, and the composite and the list stay clickable, on their arrows only ([O20](#later-observations)).
 - **Method.** Clicks on each foldout, with the expanded state read before and after.
 - **Quetz.** Foldouts stay clickable under every disabled state, departure [D4](#departures-from-odin).
-- **Left.** Whether the locked foldout comes from `EnableIf` or from any disabled managed reference.
+- **Left.** Nothing. Every attribute that disables a managed reference locks its foldout; `ReadOnly` does not.
 
 ### Q36
 
@@ -1151,7 +1153,9 @@ Observed on 2026-12-11 on Unity 6000.3.20f1 (O9 to O16) and on 2026-12-12 on Uni
 installed (O17, O18, and O9 and O16 again), with Odin 3.3.1.13, the same public API and synthetic events, `Draw(true)`
 throughout. Trees ran on in-memory copies, catalogs on copied assets that were deleted afterwards. O19 was observed on
 2026-12-13 on 6000.3, with Unity's own `DragAndDrop.StartDrag` replaced in memory for the run, so that no native drag
-started: the events a real drag sends were sent by script.
+started: the events a real drag sends were sent by script. O20 was observed on 2026-12-24 on both versions, in one editor
+session that entered and left play mode without a domain reload, in a window of the test's own; Unity's Inspector window
+was read too, under Odin on 6000.3 only.
 
 | Id | Question | Odin | Decides |
 |---|---|---|---|
@@ -1166,6 +1170,7 @@ started: the events a real drag sends were sent by script.
 | O17 | `[SerializeReference]` on a `bool`, with and without Odin Validator | Without Validator a plain 18 px toggle. With it, 56 px at the root: Validator's warning that value types are not supported by `[SerializeReference]` | [Q02](#q02) |
 | O18 | `PreviewField` and an object field whose reference no longer resolves | `PreviewField(Left)` is 50 px, set or null, on both versions. With Validator and a broken reference its error box adds about 100 px: 156 px in one project. The box names the asset, so its height depends on the name | [Q02](#q02), [Q19](#q19) |
 | O19 | A row dragged to another list | It moves, between two lists of one object and between two objects in one window, in one undo step. The gap opens before the row under the pointer, whatever half; an open header means row 0, the title of a closed one the end. Each list's handler runs once; with two objects the destination's runs while the source still has the row. A value class goes into a `[SerializeReference]` list and back; a derived object or reference goes into a list of its base. `IsReadOnly`, `DraggableItems = false` and a custom add function do not refuse a row, and the function is not called. A scene object lands in an asset's list and is saved as `{fileID: 0}`. With two objects selected the first one's row goes into both lists, and the second one's is lost. An entry dragged out of a catalog whose handler destroys unlisted sub-assets is destroyed wherever the handler runs before another catalog cloned it | [K38](#k38), [D19](#departures-from-odin) |
+| O20 | `HideInPlayMode`, `HideInEditorMode`, `DisableInPlayMode` and `DisableInEditorMode`, and several conditions on one member | A hidden member takes no space, and its title, header and messages go with it; so does a box or a button row with no visible member. A disabled member is greyed with its messages and children, and its managed-reference foldout is locked ([Q35](#q35)). On a list the attribute applies to the list; on a class it applies to every member of that type, and to each element of a list of it, but not to the rows of a `TableList`: their cells stay visible and editable. `[ShowInInspector]` properties and buttons follow the same rules, and the getter of a hidden property still runs, twice a frame. When the mode changes under an open inspector, all follow it but `DisableInEditorMode`: a member with no other enabling attribute stays disabled until the inspector is made again. **Several visibility attributes on one member:** only the last one declared counts, `ShowIf` and `HideIf` included. The same for the enabling ones, except that in play mode a last `DisableInEditorMode` decides nothing and the attribute before it counts. The four attributes behave the same on both Unity versions; the pairs, the table and the getters were read on 6000.3 | [K40](#k40), [D4, D29](#departures-from-odin) |
 
 On a catalog whose handler destroys a removed sub-asset with `Undo.DestroyObjectImmediate`, and registers its clones with
 `Undo` before it records the array, one Ctrl+Z under Odin gives back the entries and their sub-assets after `×`, a drag-in
@@ -1264,6 +1269,7 @@ L30 and K35–K37, with L23, L26, L29, K5, K6, K19, K26–K30 and K34 amended.
 | [K37](#k37) | Several objects of a type with a single-object editor |
 | [K38](#k38) | Rows dragged between lists |
 | [K39](#k39) | Long strings and lists over several targets |
+| [K40](#k40) | Attributes that follow the editor's mode |
 
 ### L1
 
@@ -1782,7 +1788,9 @@ the `Rect`'s own fields; open, the block is 58 px. Their paths are `<rect>.posit
 **Conditions, labels and resolver errors.**
 
 - Several `ShowIf` and `HideIf` on one member combine with AND: the member is visible when every `ShowIf` holds and no
-  `HideIf` does. `EnableIf` and `DisableIf` combine the same way. `ReadOnly` makes the member not editable.
+  `HideIf` does. `EnableIf` and `DisableIf` combine the same way. `ReadOnly` makes the member not editable. Odin uses
+  the last one declared and ignores the others, departure [D29](#departures-from-odin). The attributes that follow the
+  editor's mode join these conditions ([K40](#k40)).
 - A condition names a field, a property or a parameterless method, static or instance, of any access, or is an `@`
   expression, and is read on the first target's live parent ([Q04](#q04), [Q34](#q34)).
 - **Expressions and `$` texts are evaluated** ([K18](#k18)): conditions, `InfoBox` texts and `VisibleIf`, `LabelText`,
@@ -1813,9 +1821,11 @@ the `Rect`'s own fields; open, the block is 58 px. Their paths are `<rect>.posit
   Odin's.
 - A `ButtonGroup` keeps its buttons on one row whatever else its path holds: a field or a subgroup on the group's path
   is drawn after the row as an ordinary member, with its own decorators, messages and record. A `ButtonGroup` with no
-  visible button has no row and takes a `VerticalGroup`'s margins. No dump shows such a group.
+  visible button has no row and takes a `VerticalGroup`'s margins. No dump shows such a group with another visible
+  member on its path.
 - A `BoxGroup` inside a `HorizontalGroup` column pins its members to its own inner rect.
-- A group none of whose members is visible is neither drawn nor recorded.
+- A group none of whose members is visible is not drawn. It is recorded as hidden, with a zero rect, as Odin records it
+  (seen on 2026-12-24, on a box and a button row). Such a column of a `HorizontalGroup` has no record in either tool.
 
 ### K5
 
@@ -2545,6 +2555,25 @@ destroy sub-assets and save.
   list drawn in the production projects has 226 rows.
 - **Limit.** A string or list longer than 4,096 still reads as described above.
 
+### K40
+
+**Attributes that follow the editor's mode** ([O20](#later-observations)).
+
+- `HideInPlayMode` and `HideInEditorMode` decide visibility, `DisableInPlayMode` and `DisableInEditorMode` the member's own
+  enabled state, exactly as `ShowIf` and `EnableIf` do ([K3](#k3)): a hidden member takes its decorators and messages with
+  it, a disabled one greys its children, a list keeps the attribute to itself, and a class-level one applies to every
+  member of that type and to every element of a list of it. The rows of a `TableList` ignore a class-level one, in Odin too.
+- **When.** The mode is `Application.isPlaying`, read on every `Layout`. An inspector that stays open while the mode
+  changes follows it at once. Odin leaves `DisableInEditorMode` members disabled there until the inspector is made again.
+  This is not copied, and it does not show in Unity's Inspector window, which makes its editors again when the mode
+  changes: there both tools unlock the member in play mode.
+- **Order.** A member the mode hides does not evaluate its `ShowIf`, `HideIf`, `EnableIf` or `DisableIf`: they may name
+  state that exists only in the other mode.
+- **Getters.** The getter of a hidden `[ShowInInspector]` property still runs on every `Layout`, as under a false `ShowIf`
+  and as in Odin. One that needs the other mode's state has to check for it: what it throws is logged once ([K3](#k3)).
+- Two attributes that hide in both modes hide the member always, and two that disable in both disable it always.
+- An object that only play mode creates is drawn by the same rules; nothing here depends on the asset or scene.
+
 ## Departures from Odin
 
 **Accepted with the plan**, before the observations:
@@ -2565,7 +2594,7 @@ destroy sub-assets and save.
 | D1 | An edited scalar is clamped to its bound every time; an edited vector has only the edited component clamped | Skips the clamp when the result equals the previous value; clamps the untouched vector components and not the edited one | [Q02](#q02) |
 | D2 | `DelayedProperty` commits on Enter and on focus loss | Commits on Enter only; pending text survives focus loss and is usually committed by a later click, but is sometimes dropped | [Q25](#q25) |
 | D3 | A drop on a non-empty list's header appends at the end with the Copy cursor, expanded or collapsed | Over the title: the None cursor, yet a synthetic drop on an expanded list appends (collapsed not checked). Over the right part: inserts at row 0, or at a stale index on a collapsed list | [Q30](#q30) |
-| D4 | A managed-reference foldout stays clickable under a false `EnableIf` | Locks it in its current state | [Q35](#q35) |
+| D4 | A managed-reference foldout stays clickable under every attribute that disables it: `EnableIf`, `DisableIf`, and since 2026-12-24 `DisableInPlayMode` and `DisableInEditorMode` | Locks it in its current state | [Q35](#q35) |
 | D5 | Validation runs on every target and shows the first failing target's message | Runs `ValidateInput`, `Required` and `MinValue` on the first target only, on both Unity versions | [Q06](#q06), [Q34](#q34) |
 | D6 | A non-object type with only a UI Toolkit drawer is drawn by Quetz's own drawers | Hosts the UI Toolkit element in the Inspector window; breaks a plain IMGUI host | [Q26](#q26) |
 | D7 | Not carried over: the quaternion draw-mode switch and presets, `Customize Type`, `Resolve type conflict`, `Open in new inspector` | Offers them in the context menu | [Q24](#q24), [Q33](#q33) |
@@ -2612,6 +2641,14 @@ had made it look unneeded. D19 refused every row of another list until 2026-12-1
 | D26 | Three layouts keep a residual of 1 to 3 px: a `Title` over a `HideLabel` `InlineProperty` that holds a list, as a MonoBehaviour's first root block, sits at 18/428; a `BoxGroup` after message boxes of fractional height is 176 px, its member with a two-line box 51; a vector with a two-line `MaxValue` box after such boxes is 57 px | 15/431; 175 and 50; 56 px | [L11](#l11), [L12](#l12) |
 | ~~D27~~ | ~~The menu of a disabled list or managed-reference header has Unity's items only~~ | ~~Shows its own items, disabled~~ | Accepted in case it was needed, and not needed: Quetz shows its items there, disabled ([Q33](#q33)) |
 | D28 | A void `CustomAddFunction` runs once on each target's own owner; a static one runs once | Runs it on the first target only | [O1](#odin-observations-for-collections), [K28](#k28) |
+
+**Proposed on 2026-12-24**, with the attributes that follow the editor's mode. Quetz has combined conditions this way since
+the inspector core ([K3](#k3)); what Odin does was not known until O20. No member on a recent branch of the four projects
+has two conditions of one kind.
+
+| Id | Quetz | Odin | Answer |
+|---|---|---|---|
+| D29 | Several visibility conditions on one member (`ShowIf`, `HideIf`, `HideInPlayMode`, `HideInEditorMode`) all count, in any order; so do several enabling ones | Uses the last one declared and ignores the others: `[ShowIf(no)] [ShowIf(yes)]` shows the member, `[ShowIf(yes)] [ShowIf(no)]` hides it. In play mode a last `DisableInEditorMode` leaves the decision to the attribute before it | [O20](#later-observations), [K3](#k3) |
 
 ## Checks left for a person
 

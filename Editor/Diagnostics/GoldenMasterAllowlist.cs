@@ -29,10 +29,10 @@ namespace PD.QuetzInspector.Editor.Diagnostics
     /// </summary>
     internal sealed class GoldenMasterAllowlist
     {
-        private static readonly Regex ReasonPattern = new Regex("^(A[1-6]|D([1-9]|1[0-9]|2[0-8])|Q[0-9]{2}|P3|P4|P6|QUETZ|FIX)$", RegexOptions.CultureInvariant);
+        private static readonly Regex ReasonPattern = new Regex("^(A[1-6]|D([1-9]|1[0-9]|2[0-9])|Q[0-9]{2}|P3|P4|P6|QUETZ|FIX)$", RegexOptions.CultureInvariant);
 
         // A Decisions.md id inside a QUETZ row's note: a departure (A, D), a rule (K, L), an answer (Q) or an Odin observation (O).
-        private static readonly Regex DecisionIdPattern = new Regex("(?<![A-Za-z0-9])(A[1-6]|D[1-9][0-9]?|K[1-9][0-9]?|L[1-9][0-9]?|Q[1-9][0-9]?|O[1-9])(?![0-9])",
+        private static readonly Regex DecisionIdPattern = new Regex("(?<![A-Za-z0-9])(A[1-6]|D[1-9][0-9]?|K[1-9][0-9]?|L[1-9][0-9]?|Q[1-9][0-9]?|O[1-9][0-9]?)(?![0-9])",
             RegexOptions.CultureInvariant);
 
         private const string PrefabOverrideReason = "D25";

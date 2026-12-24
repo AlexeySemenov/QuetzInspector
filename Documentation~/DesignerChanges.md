@@ -65,7 +65,7 @@ screenshot.
   - a list that holds a *Missing* reference takes no rows, and that row cannot leave it, because its data would be
     lost;
   - types without inspector attributes show Unity's lists, which neither give nor take such a row.
-- A managed-reference foldout stays clickable when the field is disabled (D4).
+- A managed-reference foldout stays clickable when the field is disabled, also when play mode disables it (D4).
 - An empty element in a list whose elements are drawn completely hidden gets a visible object-field row (D8).
 - An empty list that the code shares with another field (an `Array.Empty` default, for example) looks like any other
   empty list, not like Odin's grey reference box (D17).

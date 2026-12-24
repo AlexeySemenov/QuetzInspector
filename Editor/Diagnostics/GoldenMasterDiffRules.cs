@@ -67,14 +67,15 @@ namespace PD.QuetzInspector.Editor.Diagnostics
             GoldenMasterKinds.List, GoldenMasterKinds.ManagedReference, GoldenMasterKinds.InlineEditor
         };
 
-        // The 40 attributes of the package API plus Unity's field attributes; every other attribute name is ignored.
+        // The 44 attributes of the package API plus Unity's field attributes; every other attribute name is ignored.
         private static readonly HashSet<string> ComparedAttributes = new HashSet<string>
         {
-            "AssetSelector", "AssetsOnly", "BoxGroup", "Button", "ButtonGroup", "DelayedProperty", "DisableIf", "DoNotDrawAsReference", "EnableIf",
-            "EnumToggleButtons", "HideIf", "HideLabel", "HideReferenceObjectPicker", "HorizontalGroup", "InfoBox", "InlineEditor", "InlineProperty",
-            "LabelText", "LabelWidth", "ListDrawerSettings", "MaxValue", "MinMaxSlider", "MinValue", "MultiLineProperty", "OnValueChanged",
-            "PreviewField", "PropertyOrder", "PropertyTooltip", "ReadOnly", "Required", "Searchable", "ShowIf", "ShowInInspector", "SuffixLabel",
-            "TableList", "Title", "TitleGroup", "ValidateInput", "ValueDropdown", "VerticalGroup",
+            "AssetSelector", "AssetsOnly", "BoxGroup", "Button", "ButtonGroup", "DelayedProperty", "DisableIf", "DisableInEditorMode",
+            "DisableInPlayMode", "DoNotDrawAsReference", "EnableIf", "EnumToggleButtons", "HideIf", "HideInEditorMode", "HideInPlayMode",
+            "HideLabel", "HideReferenceObjectPicker", "HorizontalGroup", "InfoBox", "InlineEditor", "InlineProperty", "LabelText", "LabelWidth",
+            "ListDrawerSettings", "MaxValue", "MinMaxSlider", "MinValue", "MultiLineProperty", "OnValueChanged", "PreviewField", "PropertyOrder",
+            "PropertyTooltip", "ReadOnly", "Required", "Searchable", "ShowIf", "ShowInInspector", "SuffixLabel", "TableList", "Title", "TitleGroup",
+            "ValidateInput", "ValueDropdown", "VerticalGroup",
             "Header", "Space", "Range", "Min", "TextArea", "Multiline", "Tooltip", "ColorUsage", "GradientUsage", "Delayed", "InspectorName"
         };
 

@@ -2,25 +2,28 @@ using System;
 using System.Collections.Generic;
 using PD.QuetzInspector.Editor.Resolvers;
 using PD.QuetzInspector.Editor.Tree;
+using UnityEngine;
 
 namespace PD.QuetzInspector.Editor.State
 {
     /// <summary>
-    /// A member's ShowIf, HideIf, EnableIf, DisableIf and ReadOnly. Several conditions combine with AND (Decisions.md, K3): visible when every
-    /// ShowIf holds and no HideIf does; own-enabled when every EnableIf holds and no DisableIf does. A condition is a member name or an
-    /// @-expression on the declaring instance, compiled once per parent type (<see cref="ConditionSlot"/>); a condition that faults (it does
-    /// not bind, a member on its path is null, or project code throws) leaves the member visible and enabled, logged once, and its fault
-    /// stays on the slot for the node's messages.
+    /// A member's ShowIf, HideIf, EnableIf, DisableIf, ReadOnly and play-mode attributes. Several conditions combine with AND (Decisions.md, K3
+    /// and K40): visible when every ShowIf holds, no HideIf does and the editor's mode does not hide it; own-enabled likewise. A condition is a
+    /// member name or an @-expression on the declaring instance, compiled once per parent type (<see cref="ConditionSlot"/>); a condition that
+    /// faults (it does not bind, a member on its path is null, or project code throws) leaves the member visible and enabled, logged once, and
+    /// its fault stays on the slot for the node's messages.
     /// </summary>
     internal sealed class ConditionSet
     {
         private readonly ConditionKind[] kinds;
         private readonly ConditionSlot[] slots;
+        private readonly ModeRules modeRules;
 
-        private ConditionSet(ConditionKind[] kinds, ConditionSlot[] slots, bool readOnly)
+        private ConditionSet(ConditionKind[] kinds, ConditionSlot[] slots, ModeRules modeRules, bool readOnly)
         {
             this.kinds = kinds;
             this.slots = slots;
+            this.modeRules = modeRules;
             ReadOnly = readOnly;
         }
 
@@ -45,6 +48,7 @@ namespace PD.QuetzInspector.Editor.State
 
             List<ConditionKind> kinds = null;
             List<ConditionSlot> slots = null;
+            ModeRules modeRules = ModeRules.None;
             bool readOnly = false;
             Type owner = member.Member?.DeclaringType;
             foreach (Attribute attribute in member.Attributes)
@@ -63,26 +67,42 @@ namespace PD.QuetzInspector.Editor.State
                     case DisableIfAttribute disableIf:
                         Add(ref kinds, ref slots, ConditionKind.Disable, owner, member.Name, "DisableIf", disableIf.Condition, disableIf.Value);
                         break;
+                    case HideInPlayModeAttribute _:
+                        modeRules |= ModeRules.HideInPlayMode;
+                        break;
+                    case HideInEditorModeAttribute _:
+                        modeRules |= ModeRules.HideInEditorMode;
+                        break;
+                    case DisableInPlayModeAttribute _:
+                        modeRules |= ModeRules.DisableInPlayMode;
+                        break;
+                    case DisableInEditorModeAttribute _:
+                        modeRules |= ModeRules.DisableInEditorMode;
+                        break;
                     case ReadOnlyAttribute _:
                         readOnly = true;
                         break;
                 }
             }
 
-            if (slots == null && !readOnly)
+            if (slots == null && modeRules == ModeRules.None && !readOnly)
             {
                 return null;
             }
 
-            return new ConditionSet(kinds?.ToArray() ?? Array.Empty<ConditionKind>(), slots?.ToArray() ?? Array.Empty<ConditionSlot>(), readOnly);
+            return new ConditionSet(kinds?.ToArray() ?? Array.Empty<ConditionKind>(), slots?.ToArray() ?? Array.Empty<ConditionSlot>(), modeRules, readOnly);
         }
 
-        /// <summary>Evaluates on the first target's live parent (Q04, Q34).</summary>
+        /// <summary>
+        /// Evaluates the editor's mode, then the conditions on the first target's live parent (Q04, Q34). A member the mode hides leaves its
+        /// conditions unread: they may name state that exists only in the other mode.
+        /// </summary>
         public void Evaluate(QuetzProperty node, out bool visible, out bool ownEnabled)
         {
-            visible = true;
-            ownEnabled = true;
-            if (slots.Length == 0)
+            bool playing = Application.isPlaying;
+            visible = (modeRules & (playing ? ModeRules.HideInPlayMode : ModeRules.HideInEditorMode)) == 0;
+            ownEnabled = (modeRules & (playing ? ModeRules.DisableInPlayMode : ModeRules.DisableInEditorMode)) == 0;
+            if (!visible || slots.Length == 0)
             {
                 return;
             }
@@ -135,6 +155,16 @@ namespace PD.QuetzInspector.Editor.State
             Hide,
             Enable,
             Disable
+        }
+
+        [Flags]
+        private enum ModeRules
+        {
+            None = 0,
+            HideInPlayMode = 1,
+            HideInEditorMode = 2,
+            DisableInPlayMode = 4,
+            DisableInEditorMode = 8
         }
     }
 }

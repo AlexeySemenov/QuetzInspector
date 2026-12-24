@@ -7,7 +7,7 @@ Status: **0.2.2, early.**
 
 What works today:
 
-- The runtime attribute surface (40 attributes and their support types). It is frozen in
+- The runtime attribute surface (44 attributes and their support types). It is frozen in
   [`Documentation~/API.md`](Documentation~/API.md) and compiles on Unity 2022.3 and 6000.3 with C# 9.
 - The fallback editors, and the inspector core behind them. Every activated type, one that uses a Quetz attribute or a
   project drawer ([Decisions.md, K1](Documentation~/Decisions.md#k1)), is drawn by Quetz's own property tree:
@@ -15,6 +15,8 @@ What works today:
   - leaves, vectors, `Rect`, composites, `[ShowInInspector]` members and buttons;
   - `HorizontalGroup`, `InlineProperty`, `ShowIf`, `HideIf`, `EnableIf`, `DisableIf`, `ReadOnly`, `OnValueChanged` and
     `DelayedProperty`;
+  - `HideInPlayMode`, `HideInEditorMode`, `DisableInPlayMode` and `DisableInEditorMode`, which follow the editor's mode at
+    once ([K40](Documentation~/Decisions.md#k40));
   - Unity's own drawers, `Header` and `Space`;
   - the editor API for project drawers;
   - undo, prefab overrides and several targets at once.
